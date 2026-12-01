@@ -434,7 +434,7 @@ export class Player {
       B.hand_L.quaternion.slerp(_qa.identity(), 1 - w); B.hand_R.quaternion.slerp(_qa.identity(), 1 - w);
       // the recorded runner was slim: open the arms out at the shoulder and keep
       // the forearms from crossing in front, so arms and body read apart
-      const k = 1 - w, AB = this.armOpen ?? 0.3, FO = this.foreOpen ?? 0.32;
+      const k = 1 - w, AB = this.armOpen ?? 0, FO = this.foreOpen ?? 0;   // (the clip already keeps the arms steady and clear of the body)
       _qb.setFromAxisAngle(_Z, AB * k); B.upperarm_L.quaternion.premultiply(_qb);
       _qb.setFromAxisAngle(_Z, -AB * k); B.upperarm_R.quaternion.premultiply(_qb);
       _qb.setFromAxisAngle(_Y, FO * k); B.forearm_L.quaternion.premultiply(_qb);

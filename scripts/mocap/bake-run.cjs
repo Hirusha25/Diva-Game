@@ -57,6 +57,11 @@ const [dir, clipName, out = 'public/js/runclip.js', sheet] = process.argv.slice(
     const basis = (left, up) => { const x = left.clone().normalize(); const z = x.clone().cross(up).normalize(); const y = z.clone().cross(x).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); };
     const swing = (Wp, rest, target) => { const now = rest.clone().applyQuaternion(Wp).normalize(); return new THREE.Quaternion().setFromUnitVectors(now, target.clone().normalize()).multiply(Wp); };
     const local = (Wp, W) => Wp.clone().invert().multiply(W);
+    // replace a segment's sideways part (along the chest's left axis) with a fixed outward lean
+    const ARM_OUT = 0.42, FORE_OUT = 0.16, KEEP = 0.1;
+    const steadyX = (v, Wc, side, out) => { const len = v.length(); const ax = new THREE.Vector3(1, 0, 0).applyQuaternion(Wc);
+      const lat = v.dot(ax); const rest = v.clone().addScaledVector(ax, -lat);
+      return rest.addScaledVector(ax, (side * out * len) * (1 - KEEP) + lat * KEEP); };
     for (let s = 0; s < S; s++) {
       const f = at(I + (J - I) * s / S);
       const P = (k) => f[k].clone().applyAxisAngle(Y, -yaw);
@@ -68,8 +73,12 @@ const [dir, clipName, out = 'public/js/runclip.js', sheet] = process.argv.slice(
       W.neck = swing(W.chest, restDir(B.head), d('Neck1', 'Head'));
       W.head = swing(W.neck, new THREE.Vector3(0, 1, 0), d('Head', 'Head_end'));
       for (const [s1, L] of [['_L', 'Left'], ['_R', 'Right']]) {
-        W['upperarm' + s1] = swing(W.chest, restDir(B['forearm' + s1]), d(L + 'Arm', L + 'ForeArm'));
-        W['forearm' + s1] = swing(W['upperarm' + s1], restDir(B['hand' + s1]), d(L + 'ForeArm', L + 'Hand'));
+        // arms swing forward and back (and the elbow folds) as recorded, but
+        // their sideways position is held steady: just outside the body, never
+        // crossing in front and never flicking out to the side
+        const side = L === 'Left' ? 1 : -1;
+        W['upperarm' + s1] = swing(W.chest, restDir(B['forearm' + s1]), steadyX(d(L + 'Arm', L + 'ForeArm'), W.chest, side, ARM_OUT));
+        W['forearm' + s1] = swing(W['upperarm' + s1], restDir(B['hand' + s1]), steadyX(d(L + 'ForeArm', L + 'Hand'), W.chest, side, FORE_OUT));
         W['thigh' + s1] = swing(W.hips, restDir(B['shin' + s1]), d(L + 'UpLeg', L + 'Leg'));
         W['shin' + s1] = swing(W['thigh' + s1], restDir(B['foot' + s1]), d(L + 'Leg', L + 'Foot'));
         W['foot' + s1] = swing(W['shin' + s1], restFoot(L), d(L + 'Foot', L + 'ToeBase'));
