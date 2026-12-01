@@ -361,11 +361,15 @@ export class Player {
     B.hips.rotation.set(tilt, yaw, roll);
     this._sway = 0.022 * RUNNER_SCALE * Math.cos(phase) * run;   // weight shifts over the foot on the ground
     // shoulders turn clearly against the hips and the torso sways with each step (reference style)
-    const spYaw = -0.13 * s * run, spRoll = -0.06 * c * run, chYaw = -0.18 * s * run, chRoll = -0.02 * c * run;
-    B.spine.rotation.set(0.07 * run + 0.1 * air - 0.25 * hit, spYaw, spRoll);   // upright, like the reference runner (only a slight lean)
-    B.chest.rotation.set(0.03 * run, chYaw, chRoll);
-    B.neck.rotation.set(-0.06 * run, 0.12 * s * run, 0.02 * c * run);
-    B.head.rotation.set(-0.07 * run + 0.2 * hit, 0.1 * s * run, 0.02 * c * run);
+    const nz = this._nz || { arm: 0, twist: 0, head: 0 }, lean = this._lean || 0, tw = 1 + 0.12 * nz.twist;
+    const spYaw = -0.13 * s * run * tw, spRoll = -0.06 * c * run, chYaw = -0.18 * s * run * tw, chRoll = -0.02 * c * run;
+    // upright like the reference runner, leaning in a touch at speed; the chest
+    // breathes a little with each pair of steps
+    B.spine.rotation.set((0.07 + 0.05 * lean) * run + 0.1 * air - 0.25 * hit, spYaw, spRoll);
+    B.chest.rotation.set((0.03 + 0.012 * Math.cos(2 * phase - 0.8)) * run, chYaw, chRoll);
+    // the head stays steady (eyes on the road) with small, slow looks around
+    B.neck.rotation.set((-0.06 - 0.03 * lean) * run, 0.12 * s * run, 0.02 * c * run);
+    B.head.rotation.set((-0.07 - 0.03 * lean + 0.02 * nz.head) * run + 0.2 * hit, (0.1 * s + 0.04 * nz.head) * run, (0.02 * c + 0.015 * nz.twist) * run);
 
     B.thigh_L.rotation.set(run * legL[0] + air * -1.0, -yaw, -roll);
     B.thigh_R.rotation.set(run * legR[0] + air * -0.55, -yaw, -roll);
@@ -388,7 +392,7 @@ export class Player {
       const wrist = Math.sin(a - 0.9);                                 // wrist follows the forearm, gently
       const fwd = (1 + Math.sin(a)) / 2;                               // 1 at the front of the swing
       return {
-        swing: 0.2 - 0.66 * f,
+        swing: 0.2 - 0.66 * f * (1 + 0.09 * (nz.arm || 0)) * (side > 0 ? 0.96 : 1.03),   // swing drifts a little; a slight left/right difference
         across: side * (-0.06 * fwd),                                  // in towards the chest in front
         lift: 0.04 * fwd,                                              // shoulder rises a little in front
         out: 0.03 + 0.02 * (1 - fwd),                                  // arms tucked close to the body (elbows by the ribs)
@@ -438,7 +442,7 @@ export class Player {
     const low = this.footPts.map(([bone, pts]) => Math.min(...pts.map((p) => this._v.copy(p).applyMatrix4(bone.matrixWorld).y)) - this.group.position.y);
     const sink = -Math.min(low[0], low[1]);                            // > 0: a foot would be below the road
     const ph = this._phase ?? 0;
-    const bob = RUNNER_SCALE * (-0.0135 - 0.006 * Math.cos(2 * (ph - 3.45)));   // light, even bounce, lowest as each foot is under him
+    const bob = RUNNER_SCALE * (-0.012 - 0.011 * Math.cos(2 * (ph - 3.45)));   // a springy bounce: lowest as each foot is under him, up in the flight between steps
     const k = 0.012;                                                   // smooth maximum: lift only as much as needed, softly
     const lift = k * Math.log(Math.exp(bob / k) + Math.exp(sink / k));
     this.body.position.y = lift * run;
@@ -467,9 +471,18 @@ export class Player {
 
     // Stride rate follows speed (eased, so speed-ups never make the legs jump),
     // capped so the legs never blur.
-    const rate = THREE.MathUtils.clamp(9.4 + speed * 0.26, 16.5, 19.5);   // a brisk run: ~4.8 steps/s at the start, ~5.6 at top speed, matched to the road speed
+    // A natural cadence: ~3.3 steps/s at the start, ~4 at top speed (a real
+    // runner, even sprinting, rarely passes 4.5). The road is fast; he covers
+    // it with long strides rather than sewing-machine legs.
+    const rate = THREE.MathUtils.clamp(6.5 + speed * 0.14, 10.4, 12.6);
     this.strideRate += (rate - this.strideRate) * Math.min(1, dt * 3);
-    this.runTime += dt * this.strideRate;
+    // no two strides alike: slow, smooth drifts in rhythm, arm swing and twist
+    this.natT = (this.natT || 0) + dt;
+    const n = (t, a, b, c) => (Math.sin(t * a) + 0.6 * Math.sin(t * b + 1.3) + 0.35 * Math.sin(t * c + 2.7)) / 1.95;
+    const T = this.natT;
+    this._nz = { rate: n(T, 0.83, 1.71, 2.9), arm: n(T + 7, 0.61, 1.37, 2.23), twist: n(T + 13, 0.47, 1.13, 1.97), head: n(T + 21, 0.39, 0.91, 1.6) };
+    this._lean = THREE.MathUtils.clamp((speed - 20) / 25, 0, 1);   // leans in a touch as he speeds up
+    this.runTime += dt * this.strideRate * (1 + 0.035 * this._nz.rate);
 
     if (this.bones) {
       this._pose(this.runTime, air, hit);
