@@ -58,7 +58,7 @@ const [dir, clipName, out = 'public/js/runclip.js', sheet] = process.argv.slice(
     const swing = (Wp, rest, target) => { const now = rest.clone().applyQuaternion(Wp).normalize(); return new THREE.Quaternion().setFromUnitVectors(now, target.clone().normalize()).multiply(Wp); };
     const local = (Wp, W) => Wp.clone().invert().multiply(W);
     // replace a segment's sideways part (along the chest's left axis) with a fixed outward lean
-    const ARM_OUT = 0.42, FORE_OUT = 0.16, KEEP = 0.1;
+    const ARM_OUT = 0.95, FORE_OUT = -0.12, KEEP = 0.1;
     const steadyX = (v, Wc, side, out) => { const len = v.length(); const ax = new THREE.Vector3(1, 0, 0).applyQuaternion(Wc);
       const lat = v.dot(ax); const rest = v.clone().addScaledVector(ax, -lat);
       return rest.addScaledVector(ax, (side * out * len) * (1 - KEEP) + lat * KEEP); };
