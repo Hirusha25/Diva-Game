@@ -10,7 +10,9 @@
  * Motion data: CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu).
  */
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
-const [dir, clipName, out = 'public/js/runclip.js', sheet] = process.argv.slice(2);
+const [dir, clipArg, out = 'public/js/runclip.js'] = process.argv.slice(2);
+const clipNames = clipArg.split(',');   // several clips: the game blends between them
+const HARMONICS = 7;                     // smoothing: keep this many harmonics of each joint's loop
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
   const p = await b.newPage({ viewport: { width: 240, height: 360 } }); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
@@ -19,6 +21,8 @@ const [dir, clipName, out = 'public/js/runclip.js', sheet] = process.argv.slice(
     r.fulfill({ body: fs.readFileSync(file), contentType: f.endsWith('.js') ? 'text/javascript' : 'text/plain' }); });
   await p.addInitScript('window.__DIVA_RUNNER_H=1.55');
   await p.goto('http://127.0.0.1:8080/'); await p.waitForFunction('window.__gameReady', null, { timeout: 180000 });
+  const results = [];
+  for (const clipName of clipNames) {
   const res = await p.evaluate(async (clipName) => {
     const THREE = await import('/vendor/three/build/three.module.js');
     const { BVHLoader } = await import('/bake/BVHLoader.js');
@@ -51,8 +55,8 @@ const [dir, clipName, out = 'public/js/runclip.js', sheet] = process.argv.slice(
     const wp = (bn) => new THREE.Vector3().setFromMatrixPosition(bn.matrixWorld);
     const ourLeg = wp(B.thigh_L).distanceTo(wp(B.shin_L)) + wp(B.shin_L).distanceTo(wp(B.foot_L));
     const sLeg = ourLeg / legLen(T0, 'Left');
-    const S = 64, names = ['hips', 'spine', 'chest', 'neck', 'head', 'upperarm_L', 'forearm_L', 'upperarm_R', 'forearm_R', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R'];
-    const outQ = Object.fromEntries(names.map((n) => [n, []])); const rootY = [], sway = [], hipYs = [], hipXs = [];
+    const S = 96, names = ['hips', 'spine', 'chest', 'neck', 'head', 'upperarm_L', 'forearm_L', 'upperarm_R', 'forearm_R', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R'];
+    const outQ = Object.fromEntries(names.map((n) => [n, []])); const rootY = [], sway = [], hipYs = [], hipXs = [], lFoot = [];
     let ground = 1e9; for (let i = I; i <= J; i++) { const f = frames[i]; ground = Math.min(ground, f.LeftToeBase.y, f.LeftFoot.y, f.RightToeBase.y, f.RightFoot.y); }
     const basis = (left, up) => { const x = left.clone().normalize(); const z = x.clone().cross(up).normalize(); const y = z.clone().cross(x).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); };
     const swing = (Wp, rest, target) => { const now = rest.clone().applyQuaternion(Wp).normalize(); return new THREE.Quaternion().setFromUnitVectors(now, target.clone().normalize()).multiply(Wp); };
@@ -90,16 +94,44 @@ const [dir, clipName, out = 'public/js/runclip.js', sheet] = process.argv.slice(
       pl.body.position.set(0, 0, 0); pl.group.updateMatrixWorld(true);
       const low = Math.min(...pl.footPts.map(([bone, pts]) => Math.min(...pts.map((q) => q.clone().applyMatrix4(bone.matrixWorld).y))));
       const mocapLow = Math.min(f.LeftToeBase.y, f.LeftFoot.y, f.RightToeBase.y, f.RightFoot.y) - ground;
-      rootY.push(-low + mocapLow * sLeg); hipXs.push(P('Hips').x);
+      rootY.push(-low + mocapLow * sLeg); hipXs.push(P('Hips').x); lFoot.push(Math.min(f.LeftFoot.y, f.LeftToeBase.y));
     }
     const mx = hipXs.reduce((a, c) => a + c, 0) / S;
     for (const x of hipXs) sway.push(+(-(x - mx) * sLeg).toFixed(4));   // runner faces -z in the world: its left is world -x
-    return { I, J, cost: best.cost, stride: (J - I) / FPS, S, names, q: outQ, rootY: rootY.map((v) => +v.toFixed(4)), sway, sLeg };
+    return { I, J, cost: best.cost, stride: (J - I) / FPS, S, names, q: outQ, rootY, sway, lFoot, sLeg };
   }, clipName);
-  if (errs.length) console.log('errors', errs);
+  res.name = clipName; results.push(res);
   console.log(`${clipName}: loop frames ${res.I}-${res.J} (${res.stride.toFixed(3)} s per stride pair), match cost ${res.cost.toFixed(2)}`);
-  const body = `// Baked by scripts/mocap/bake-run.cjs from CMU motion capture clip ${clipName} (mocap.cs.cmu.edu). One stride pair, ${res.S} samples.\n` +
-    `export const RUN_CLIP = ${JSON.stringify({ src: clipName, samples: res.S, stride: +res.stride.toFixed(4), bones: res.names, q: res.q, rootY: res.rootY, sway: res.sway })};\n`;
+  }
+  if (errs.length) console.log('errors', errs);
+  // post-process: start every clip at the same moment (left foot planted),
+  // then smooth each track to its first harmonics: removes the capture jitter
+  // and makes the loop seamless (a Fourier series is periodic by nature)
+  const smooth = (arr, S) => { const out = new Array(S).fill(0); const a0 = arr.reduce((x, y) => x + y, 0) / S;
+    for (let i = 0; i < S; i++) out[i] = a0;
+    for (let h = 1; h <= HARMONICS; h++) { let ca = 0, sb = 0; for (let i = 0; i < S; i++) { const t = 2 * Math.PI * h * i / S; ca += arr[i] * Math.cos(t); sb += arr[i] * Math.sin(t); }
+      ca *= 2 / S; sb *= 2 / S; for (let i = 0; i < S; i++) { const t = 2 * Math.PI * h * i / S; out[i] += ca * Math.cos(t) + sb * Math.sin(t); } }
+    return out; };
+  const jerk = (q, S) => { let m = 0; for (let i = 0; i < S; i++) { const a = (i + S - 1) % S, c = (i + 1) % S; for (let k = 0; k < 4; k++) m = Math.max(m, Math.abs(q[a * 4 + k] - 2 * q[i * 4 + k] + q[c * 4 + k])); } return m; };
+  const clips = results.map((r) => {
+    const S = r.S, start = r.lFoot.indexOf(Math.min(...r.lFoot));
+    const rot = (arr, w = 1) => { const o = []; for (let i = 0; i < S; i++) { const k = (i + start) % S; for (let c = 0; c < w; c++) o.push(arr[k * w + c]); } return o; };
+    const q = {}; let jb = 0, ja = 0;
+    for (const n of r.names) {
+      const t = rot(r.q[n], 4);
+      for (let i = 1; i <= S; i++) { const a = (i - 1) * 4, b = (i % S) * 4; let d = 0; for (let k = 0; k < 4; k++) d += t[a + k] * t[b + k];   // one hemisphere
+        if (d < 0 && i < S) for (let k = 0; k < 4; k++) t[b + k] = -t[b + k]; }
+      let seam = 0; for (let k = 0; k < 4; k++) seam += t[(S - 1) * 4 + k] * t[k]; if (seam < 0) console.log('warning: sign flip across the loop for', n);
+      const comps = [0, 1, 2, 3].map((k) => smooth(t.filter((_, i) => i % 4 === k), S)); const sm = [];
+      for (let i = 0; i < S; i++) { const v = comps.map((c) => c[i]); const l = Math.hypot(...v); sm.push(...v.map((x) => +(x / l).toFixed(4))); }
+      jb = Math.max(jb, jerk(t, S)); ja = Math.max(ja, jerk(sm, S)); q[n] = sm;
+    }
+    console.log(`${r.name}: starts at left-foot plant (sample ${start}); jitter ${jb.toFixed(4)} -> ${ja.toFixed(4)}`);
+    return { src: r.name, samples: S, stride: +r.stride.toFixed(4), bones: r.names, q, rootY: smooth(rot(r.rootY), S).map((v) => +v.toFixed(4)), sway: smooth(rot(r.sway), S).map((v) => +v.toFixed(4)) };
+  });
+  const body = `// Baked by scripts/mocap/bake-run.cjs from CMU motion capture (mocap.cs.cmu.edu): ${clipNames.join(', ')}.\n` +
+    `// Each: one stride pair, ${clips[0].samples} samples, starting at the left foot plant, smoothed to ${HARMONICS} harmonics.\n` +
+    `export const RUN_CLIPS = ${JSON.stringify(clips)};\nexport const RUN_CLIP = RUN_CLIPS[0];\n`;
   fs.writeFileSync(out, body); console.log('wrote', out, (body.length / 1024).toFixed(0) + ' KB');
   await b.close();
 })();

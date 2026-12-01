@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { LANE_WIDTH, LANE_COUNT, LANE_SWITCH_SPEED, JUMP } from './config.js';
 import { Sparkles, glowTexture, additive } from './fx.js';
-import { RUN_CLIP } from './runclip.js';   // motion-captured run (scripts/mocap/bake-run.cjs)
+import { RUN_CLIP, RUN_CLIPS } from './runclip.js';   // motion-captured run (scripts/mocap/bake-run.cjs)
 
-const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _Z = new THREE.Vector3(0, 0, 1), _Y = new THREE.Vector3(0, 1, 0);
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _Z = new THREE.Vector3(0, 0, 1), _Y = new THREE.Vector3(0, 1, 0);
 
 const MODEL_HEIGHT = (typeof window !== 'undefined' && window.__DIVA_RUNNER_H) || 2.95;   // metres, feet to top of hair (larger than life so he reads well on a phone)
 const RUNNER_SCALE = MODEL_HEIGHT / 2;     // the rigged model is 2 units tall, feet at y = -1
@@ -422,11 +422,16 @@ export class Player {
    * the hit flinch and blended in by how far into those he is.
    */
   _mocap(phase, air, hit) {
-    const B = this.bones, C = RUN_CLIP, S = C.samples;
+    const B = this.bones, C = RUN_CLIP, C2 = RUN_CLIPS[1] || C, S = C.samples;
     const u = (((phase / (Math.PI * 2)) % 1) + 1) % 1 * S, i0 = Math.floor(u) % S, i1 = (i0 + 1) % S, t = u - Math.floor(u);
     const w = Math.min(1, Math.max(air, hit * 0.6));   // 0: pure mocap … 1: the procedural jump / flinch pose
+    // two real runners, blended by a slow drift, so no two strides are quite alike
+    const T = this.natT || 0, m = 0.5 + 0.38 * Math.sin(T * 0.31) + 0.12 * Math.sin(T * 0.83 + 1.7);
     for (const n of C.bones) {
-      const a = C.q[n]; _qa.fromArray(a, i0 * 4); _qb.fromArray(a, i1 * 4); _qa.slerp(_qb, t);
+      const a = C.q[n], b2 = C2.q[n];
+      _qa.fromArray(a, i0 * 4); _qb.fromArray(a, i1 * 4); _qa.slerp(_qb, t);
+      _qc.fromArray(b2, i0 * 4); _qb.fromArray(b2, i1 * 4); _qc.slerp(_qb, t);
+      _qa.slerp(_qc, m);
       const bone = B[n]; if (w > 0) _qa.slerp(bone.quaternion, w);
       bone.quaternion.copy(_qa);
     }
@@ -440,10 +445,11 @@ export class Player {
       _qb.setFromAxisAngle(_Y, FO * k); B.forearm_L.quaternion.premultiply(_qb);
       _qb.setFromAxisAngle(_Y, -FO * k); B.forearm_R.quaternion.premultiply(_qb);
     }
-    const lerp = (arr) => arr[i0] + (arr[i1] - arr[i0]) * t;
+    const lerp1 = (arr) => arr[i0] + (arr[i1] - arr[i0]) * t;
+    const lerp = (k) => lerp1(C[k]) * (1 - m) + lerp1(C2[k]) * m;
     const procY = this.body.position.y;
-    this.body.position.y = lerp(C.rootY) * (1 - w) + procY * w;   // planted foot on the road; real flight between steps
-    this._sway = lerp(C.sway) * (1 - w) + (this._sway || 0) * w;
+    this.body.position.y = lerp('rootY') * (1 - w) + procY * w;   // planted foot on the road; real flight between steps
+    this._sway = lerp('sway') * (1 - w) + (this._sway || 0) * w;
   }
 
   /**
