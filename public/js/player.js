@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { LANE_WIDTH, LANE_COUNT, LANE_SWITCH_SPEED, JUMP } from './config.js';
 import { Sparkles, glowTexture, additive } from './fx.js';
+import { RUN_CLIP } from './runclip.js';   // motion-captured run (scripts/mocap/bake-run.cjs)
+
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
 
 const MODEL_HEIGHT = (typeof window !== 'undefined' && window.__DIVA_RUNNER_H) || 2.95;   // metres, feet to top of hair (larger than life so he reads well on a phone)
 const RUNNER_SCALE = MODEL_HEIGHT / 2;     // the rigged model is 2 units tall, feet at y = -1
@@ -410,6 +413,28 @@ export class Player {
     B.hand_R.rotation.set(run * aR.hand - 0.1 * air, 0, run * aR.handRoll);
 
     this._ground(run);
+    if (RUN_CLIP) this._mocap(phase, air, hit);
+  }
+
+  /**
+   * The run itself comes from motion capture: a real runner's stride, baked
+   * onto this rig. The procedural pose above is kept for the jump tuck and
+   * the hit flinch and blended in by how far into those he is.
+   */
+  _mocap(phase, air, hit) {
+    const B = this.bones, C = RUN_CLIP, S = C.samples;
+    const u = (((phase / (Math.PI * 2)) % 1) + 1) % 1 * S, i0 = Math.floor(u) % S, i1 = (i0 + 1) % S, t = u - Math.floor(u);
+    const w = Math.min(1, Math.max(air, hit * 0.6));   // 0: pure mocap … 1: the procedural jump / flinch pose
+    for (const n of C.bones) {
+      const a = C.q[n]; _qa.fromArray(a, i0 * 4); _qb.fromArray(a, i1 * 4); _qa.slerp(_qb, t);
+      const bone = B[n]; if (w > 0) _qa.slerp(bone.quaternion, w);
+      bone.quaternion.copy(_qa);
+    }
+    if (w < 1) { B.hand_L.quaternion.slerp(_qa.identity(), 1 - w); B.hand_R.quaternion.slerp(_qa.identity(), 1 - w); }
+    const lerp = (arr) => arr[i0] + (arr[i1] - arr[i0]) * t;
+    const procY = this.body.position.y;
+    this.body.position.y = lerp(C.rootY) * (1 - w) + procY * w;   // planted foot on the road; real flight between steps
+    this._sway = lerp(C.sway) * (1 - w) + (this._sway || 0) * w;
   }
 
   /**
@@ -474,7 +499,7 @@ export class Player {
     // A natural cadence: ~3.3 steps/s at the start, ~4 at top speed (a real
     // runner, even sprinting, rarely passes 4.5). The road is fast; he covers
     // it with long strides rather than sewing-machine legs.
-    const rate = THREE.MathUtils.clamp(6.5 + speed * 0.14, 10.4, 12.6);
+    const rate = THREE.MathUtils.clamp(6 + speed * 0.12, 9.4, 11.3);   // ~3 steps/s at the start, ~3.6 at top speed (the recorded runner: 2.7)
     this.strideRate += (rate - this.strideRate) * Math.min(1, dt * 3);
     // no two strides alike: slow, smooth drifts in rhythm, arm swing and twist
     this.natT = (this.natT || 0) + dt;
@@ -486,7 +511,7 @@ export class Player {
 
     if (this.bones) {
       this._pose(this.runTime, air, hit);
-      this._looseArms(dt);
+      if (!RUN_CLIP) this._looseArms(dt);   // the motion-captured arms already swing naturally
       // lean into lane changes, from the sideways velocity, eased
       const leanT = THREE.MathUtils.clamp(-this.vx * 0.022, -0.2, 0.2);
       this.lean += (leanT - this.lean) * Math.min(1, dt * 10);
