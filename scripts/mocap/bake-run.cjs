@@ -56,7 +56,7 @@ const HARMONICS = 7;                     // smoothing: keep this many harmonics 
     const ourLeg = wp(B.thigh_L).distanceTo(wp(B.shin_L)) + wp(B.shin_L).distanceTo(wp(B.foot_L));
     const sLeg = ourLeg / legLen(T0, 'Left');
     const S = 96, names = ['hips', 'spine', 'chest', 'neck', 'head', 'upperarm_L', 'forearm_L', 'upperarm_R', 'forearm_R', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R'];
-    const outQ = Object.fromEntries(names.map((n) => [n, []])); const rootY = [], sway = [], hipYs = [], hipXs = [], lFoot = [];
+    const outQ = Object.fromEntries(names.map((n) => [n, []])); const rootY = [], sway = [], hipYs = [], hipXs = [], lFoot = [], flight = [];
     let ground = 1e9; for (let i = I; i <= J; i++) { const f = frames[i]; ground = Math.min(ground, f.LeftToeBase.y, f.LeftFoot.y, f.RightToeBase.y, f.RightFoot.y); }
     const basis = (left, up) => { const x = left.clone().normalize(); const z = x.clone().cross(up).normalize(); const y = z.clone().cross(x).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); };
     const swing = (Wp, rest, target) => { const now = rest.clone().applyQuaternion(Wp).normalize(); return new THREE.Quaternion().setFromUnitVectors(now, target.clone().normalize()).multiply(Wp); };
@@ -66,6 +66,8 @@ const HARMONICS = 7;                     // smoothing: keep this many harmonics 
     const steadyX = (v, Wc, side, out) => { const len = v.length(); const ax = new THREE.Vector3(1, 0, 0).applyQuaternion(Wc);
       const lat = v.dot(ax); const rest = v.clone().addScaledVector(ax, -lat);
       return rest.addScaledVector(ax, (side * out * len) * (1 - KEEP) + lat * KEEP); };
+    const samples = [];
+    const LEG_GAIN = { thigh_L: 1.3, thigh_R: 1.3, shin_L: 1.35, shin_R: 1.35, foot_L: 1.15, foot_R: 1.15 }, FLIGHT = 1.5;
     for (let s = 0; s < S; s++) {
       const f = at(I + (J - I) * s / S);
       const P = (k) => f[k].clone().applyAxisAngle(Y, -yaw);
@@ -88,17 +90,33 @@ const HARMONICS = 7;                     // smoothing: keep this many harmonics 
         W['foot' + s1] = swing(W['shin' + s1], restFoot(L), d(L + 'Foot', L + 'ToeBase'));
       }
       const parentOf = { hips: null, spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck', upperarm_L: 'chest', forearm_L: 'upperarm_L', upperarm_R: 'chest', forearm_R: 'upperarm_R', thigh_L: 'hips', shin_L: 'thigh_L', foot_L: 'shin_L', thigh_R: 'hips', shin_R: 'thigh_R', foot_R: 'shin_R' };
-      for (const n of names) { const q = (parentOf[n] ? local(W[parentOf[n]], W[n]) : W[n]).normalize(); B[n].quaternion.copy(q); outQ[n].push(...q.toArray().map((v) => +v.toFixed(4))); }
+      const qs = {}; for (const n of names) qs[n] = (parentOf[n] ? local(W[parentOf[n]], W[n]) : W[n]).normalize();
+      samples.push({ qs, mocapLow: Math.min(f.LeftToeBase.y, f.LeftFoot.y, f.RightToeBase.y, f.RightFoot.y) - ground });
+      hipXs.push(P('Hips').x); lFoot.push(Math.min(f.LeftFoot.y, f.LeftToeBase.y));
+    }
+    // a running (not jogging) leg action: each leg joint swings further from its
+    // average pose (bigger knee drive and heel kick), and more flight between steps
+    for (const [n, k] of Object.entries(LEG_GAIN)) {
+      const m = new THREE.Vector4(); const ref = samples[0].qs[n];
+      for (const sm of samples) { const q = sm.qs[n]; const sg = q.dot(ref) < 0 ? -1 : 1; m.x += q.x * sg; m.y += q.y * sg; m.z += q.z * sg; m.w += q.w * sg; }
+      const mean = new THREE.Quaternion(m.x, m.y, m.z, m.w).normalize(), inv = mean.clone().invert();
+      for (const sm of samples) { const dq = inv.clone().multiply(sm.qs[n]); if (dq.w < 0) { dq.x = -dq.x; dq.y = -dq.y; dq.z = -dq.z; dq.w = -dq.w; }
+        const ang = 2 * Math.acos(Math.min(1, dq.w)), sn = Math.sqrt(Math.max(0, 1 - dq.w * dq.w));
+        if (sn > 1e-6) { const ax = new THREE.Vector3(dq.x / sn, dq.y / sn, dq.z / sn); sm.qs[n] = mean.clone().multiply(new THREE.Quaternion().setFromAxisAngle(ax, ang * k)); } }
+    }
+    const minLow = Math.min(...samples.map((sm) => sm.mocapLow));
+    for (const sm of samples) {
+      for (const n of names) { const q = sm.qs[n]; B[n].quaternion.copy(q); outQ[n].push(...q.toArray().map((v) => +v.toFixed(4))); }
       B.hand_L.quaternion.identity(); B.hand_R.quaternion.identity();
       // height: plant the lowest foot, then add the recorded flight height
       pl.body.position.set(0, 0, 0); pl.group.updateMatrixWorld(true);
       const low = Math.min(...pl.footPts.map(([bone, pts]) => Math.min(...pts.map((q) => q.clone().applyMatrix4(bone.matrixWorld).y))));
-      const mocapLow = Math.min(f.LeftToeBase.y, f.LeftFoot.y, f.RightToeBase.y, f.RightFoot.y) - ground;
-      rootY.push(-low + mocapLow * sLeg); hipXs.push(P('Hips').x); lFoot.push(Math.min(f.LeftFoot.y, f.LeftToeBase.y));
+      rootY.push(-low + sm.mocapLow * sLeg + (FLIGHT - 1) * (sm.mocapLow - minLow) * sLeg);   // extra lift only in the air
+      flight.push((sm.mocapLow - minLow) * sLeg * FLIGHT);   // how high the lowest foot is off the road (0 while planted)
     }
     const mx = hipXs.reduce((a, c) => a + c, 0) / S;
     for (const x of hipXs) sway.push(+(-(x - mx) * sLeg).toFixed(4));   // runner faces -z in the world: its left is world -x
-    return { I, J, cost: best.cost, stride: (J - I) / FPS, S, names, q: outQ, rootY, sway, lFoot, sLeg };
+    return { I, J, cost: best.cost, stride: (J - I) / FPS, S, names, q: outQ, rootY, sway, lFoot, flight, sLeg };
   }, clipName);
   res.name = clipName; results.push(res);
   console.log(`${clipName}: loop frames ${res.I}-${res.J} (${res.stride.toFixed(3)} s per stride pair), match cost ${res.cost.toFixed(2)}`);
@@ -127,7 +145,7 @@ const HARMONICS = 7;                     // smoothing: keep this many harmonics 
       jb = Math.max(jb, jerk(t, S)); ja = Math.max(ja, jerk(sm, S)); q[n] = sm;
     }
     console.log(`${r.name}: starts at left-foot plant (sample ${start}); jitter ${jb.toFixed(4)} -> ${ja.toFixed(4)}`);
-    return { src: r.name, samples: S, stride: +r.stride.toFixed(4), bones: r.names, q, rootY: smooth(rot(r.rootY), S).map((v) => +v.toFixed(4)), sway: smooth(rot(r.sway), S).map((v) => +v.toFixed(4)) };
+    return { src: r.name, samples: S, stride: +r.stride.toFixed(4), bones: r.names, q, rootY: smooth(rot(r.rootY), S).map((v) => +v.toFixed(4)), sway: smooth(rot(r.sway), S).map((v) => +v.toFixed(4)), flight: smooth(rot(r.flight), S).map((v) => +Math.max(0, v).toFixed(4)) };
   });
   const body = `// Baked by scripts/mocap/bake-run.cjs from CMU motion capture (mocap.cs.cmu.edu): ${clipNames.join(', ')}.\n` +
     `// Each: one stride pair, ${clips[0].samples} samples, starting at the left foot plant, smoothed to ${HARMONICS} harmonics.\n` +

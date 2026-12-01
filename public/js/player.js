@@ -464,6 +464,15 @@ export class Player {
     const procY = this.body.position.y;
     this.body.position.y = lerp('rootY') * (1 - w) + procY * w;   // planted foot on the road; real flight between steps
     this._sway = lerp('sway') * (1 - w) + (this._sway || 0) * w;
+    // ground contact, measured every frame: the lowest foot rests on the road
+    // (0.03 = the sole's depth below the contact points) and lifts by the
+    // recorded flight height between steps
+    if (C.flight && w < 1) {
+      this.body.position.y = 0; this.group.updateMatrixWorld(true);
+      let low = Infinity; for (const [bone, pts] of this.footPts) for (const q of pts) low = Math.min(low, this._v.copy(q).applyMatrix4(bone.matrixWorld).y);
+      low -= this.group.position.y;
+      this.body.position.y = (-low + 0.03 + Math.max(0, lerp('flight') - 0.008)) * (1 - w) + procY * w;   // (small dead zone: the planted foot stays put)
+    }
   }
 
   /**
@@ -528,7 +537,7 @@ export class Player {
     // A natural cadence: ~3.3 steps/s at the start, ~4 at top speed (a real
     // runner, even sprinting, rarely passes 4.5). The road is fast; he covers
     // it with long strides rather than sewing-machine legs.
-    const rate = THREE.MathUtils.clamp(6 + speed * 0.12, 9.4, 11.3);   // ~3 steps/s at the start, ~3.6 at top speed (the recorded runner: 2.7)
+    const rate = THREE.MathUtils.clamp(6.6 + speed * 0.15, 10.9, 13.2);   // ~3.5 steps/s at the start, ~4.2 at top speed: a quick running rhythm, not a jog
     this.strideRate += (rate - this.strideRate) * Math.min(1, dt * 3);
     // no two strides alike: slow, smooth drifts in rhythm, arm swing and twist
     this.natT = (this.natT || 0) + dt;
