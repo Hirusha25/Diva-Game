@@ -3,7 +3,7 @@ import { LANE_WIDTH, LANE_COUNT, LANE_SWITCH_SPEED, JUMP } from './config.js';
 import { Sparkles, glowTexture, additive } from './fx.js';
 import { RUN_CLIP, RUN_CLIPS } from './runclip.js';   // motion-captured run (scripts/mocap/bake-run.cjs)
 
-const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _Z = new THREE.Vector3(0, 0, 1), _Y = new THREE.Vector3(0, 1, 0);
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _Z = new THREE.Vector3(0, 0, 1), _Y = new THREE.Vector3(0, 1, 0), _X = new THREE.Vector3(1, 0, 0);
 
 const MODEL_HEIGHT = (typeof window !== 'undefined' && window.__DIVA_RUNNER_H) || 2.95;   // metres, feet to top of hair (larger than life so he reads well on a phone)
 const RUNNER_SCALE = MODEL_HEIGHT / 2;     // the rigged model is 2 units tall, feet at y = -1
@@ -436,6 +436,13 @@ export class Player {
       bone.quaternion.copy(_qa);
     }
     if (w < 1) {
+      // posture: the recorded runners lean ~15° from the hips with the head
+      // tipped back, which read as the chest pushed forward; straighten the
+      // back to a slight lean and bring the head level over the shoulders
+      const k0 = 1 - w;
+      _qb.setFromAxisAngle(_X, (this.torsoBack ?? -0.35) * k0); B.spine.quaternion.multiply(_qb);
+      _qb.setFromAxisAngle(_X, (this.chestFwd ?? 0.45) * k0); B.chest.quaternion.multiply(_qb);
+      _qb.setFromAxisAngle(_X, (this.neckFwd ?? 0.05) * k0); B.neck.quaternion.multiply(_qb);
       B.hand_L.quaternion.slerp(_qa.identity(), 1 - w); B.hand_R.quaternion.slerp(_qa.identity(), 1 - w);
       // the recorded runner was slim: open the arms out at the shoulder and keep
       // the forearms from crossing in front, so arms and body read apart
