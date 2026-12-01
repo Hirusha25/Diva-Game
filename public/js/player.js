@@ -444,7 +444,7 @@ export class Player {
       _qb.setFromAxisAngle(_X, (this.chestFwd ?? 0.45) * k0); B.chest.quaternion.multiply(_qb);
       _qb.setFromAxisAngle(_X, (this.neckFwd ?? 0.05) * k0); B.neck.quaternion.multiply(_qb);
       // torso twist: the recorded shoulders turn a lot against the hips; keep a share of it
-      const tw = this.torsoTwist ?? 1;
+      const tw = this.torsoTwist ?? 0.4;   // calmer chest (approved option 3)
       if (tw !== 1) for (const n of ['spine', 'chest']) {
         const q = B[n].quaternion, t = _qc.set(0, q.y, 0, q.w).normalize();   // twist about the bone's own up axis
         const sw = _qb.copy(q).multiply(t.clone().invert());                    // the rest (lean / side bend)
@@ -453,7 +453,7 @@ export class Player {
       B.hand_L.quaternion.slerp(_qa.identity(), 1 - w); B.hand_R.quaternion.slerp(_qa.identity(), 1 - w);
       // the recorded runner was slim: open the arms out at the shoulder and keep
       // the forearms from crossing in front, so arms and body read apart
-      const k = 1 - w, AB = this.armOpen ?? 0, FO = this.foreOpen ?? 0;   // (the clip already keeps the arms steady and clear of the body)
+      const k = 1 - w, AB = this.armOpen ?? -0.32, FO = this.foreOpen ?? 0.1;   // shoulders relaxed (approved option 3): arms lower so the shirt is not pulled up, elbows still a little out
       _qb.setFromAxisAngle(_Z, AB * k); B.upperarm_L.quaternion.premultiply(_qb);
       _qb.setFromAxisAngle(_Z, -AB * k); B.upperarm_R.quaternion.premultiply(_qb);
       _qb.setFromAxisAngle(_Y, FO * k); B.forearm_L.quaternion.premultiply(_qb);
