@@ -3,7 +3,7 @@ import { LANE_WIDTH, LANE_COUNT, LANE_SWITCH_SPEED, JUMP } from './config.js';
 import { Sparkles, glowTexture, additive } from './fx.js';
 import { RUN_CLIP } from './runclip.js';   // motion-captured run (scripts/mocap/bake-run.cjs)
 
-const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _Z = new THREE.Vector3(0, 0, 1), _Y = new THREE.Vector3(0, 1, 0);
 
 const MODEL_HEIGHT = (typeof window !== 'undefined' && window.__DIVA_RUNNER_H) || 2.95;   // metres, feet to top of hair (larger than life so he reads well on a phone)
 const RUNNER_SCALE = MODEL_HEIGHT / 2;     // the rigged model is 2 units tall, feet at y = -1
@@ -430,7 +430,16 @@ export class Player {
       const bone = B[n]; if (w > 0) _qa.slerp(bone.quaternion, w);
       bone.quaternion.copy(_qa);
     }
-    if (w < 1) { B.hand_L.quaternion.slerp(_qa.identity(), 1 - w); B.hand_R.quaternion.slerp(_qa.identity(), 1 - w); }
+    if (w < 1) {
+      B.hand_L.quaternion.slerp(_qa.identity(), 1 - w); B.hand_R.quaternion.slerp(_qa.identity(), 1 - w);
+      // the recorded runner was slim: open the arms out at the shoulder and keep
+      // the forearms from crossing in front, so arms and body read apart
+      const k = 1 - w, AB = this.armOpen ?? 0.3, FO = this.foreOpen ?? 0.32;
+      _qb.setFromAxisAngle(_Z, AB * k); B.upperarm_L.quaternion.premultiply(_qb);
+      _qb.setFromAxisAngle(_Z, -AB * k); B.upperarm_R.quaternion.premultiply(_qb);
+      _qb.setFromAxisAngle(_Y, FO * k); B.forearm_L.quaternion.premultiply(_qb);
+      _qb.setFromAxisAngle(_Y, -FO * k); B.forearm_R.quaternion.premultiply(_qb);
+    }
     const lerp = (arr) => arr[i0] + (arr[i1] - arr[i0]) * t;
     const procY = this.body.position.y;
     this.body.position.y = lerp(C.rootY) * (1 - w) + procY * w;   // planted foot on the road; real flight between steps
