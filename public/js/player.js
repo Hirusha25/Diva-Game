@@ -18,6 +18,19 @@ const KNEE = [[2.4, 0.22], [3.45, 0.45], [4.4, 0.3], [5.1, 1.3], [5.9, 2.15], [0
 const FOOT_WORLD = [[2.4, -0.25], [3.45, 0.0], [4.2, 0.2], [4.55, 0.6]];          // sole angle on the road (stance)
 const FOOT_SWING = [[5.2, 0.35], [5.9, 0.4], [0.6, 0.25], [1.4, 0.0], [2.0, -0.1]];
 const TAU = Math.PI * 2;
+// ---- cartoon game run, keyed from the client's reference video (phase in turns, 0 = this foot lands) ----
+// thigh: - forward / + back; knee: + folds (heel up behind); foot: + points the toes (sole shows behind)
+const CT_THIGH = [[0, -0.4], [0.12, -0.05], [0.25, 0.42], [0.4, 0.55], [0.52, 0.35], [0.64, -0.12], [0.78, -0.48], [0.9, -0.5]];
+const CT_KNEE  = [[0, 0.28], [0.1, 0.5], [0.24, 0.5], [0.4, 2.6], [0.54, 2.5], [0.68, 1.5], [0.82, 0.6], [0.94, 0.3]];
+const CT_FOOT  = [[0, 0.0], [0.12, -0.05], [0.26, 0.55], [0.42, 1.0], [0.58, 0.8], [0.76, 0.2], [0.94, -0.05]];
+function ctKey(keys, t) {   // smooth periodic Catmull-Rom through [turn, value] keys
+  t = ((t % 1) + 1) % 1; const n = keys.length; let i = n - 1; for (let k = 0; k < n; k++) if (keys[k][0] <= t) i = k;
+  const k0 = keys[(i - 1 + n) % n], k1 = keys[i], k2 = keys[(i + 1) % n], k3 = keys[(i + 2) % n];
+  const t1 = k1[0], t2 = k2[0] <= t1 ? k2[0] + 1 : k2[0], u = ((t < t1 ? t + 1 : t) - t1) / (t2 - t1);
+  const p0 = k0[1], p1 = k1[1], p2 = k2[1], p3 = k3[1];
+  return 0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u * u * u);
+}
+const _e = new THREE.Euler(), _cq = new THREE.Quaternion();
 /** Smooth periodic (Catmull-Rom style) interpolation through [phase, value] keys. */
 for (const k of [THIGH, KNEE, FOOT_WORLD, FOOT_SWING]) k.sort((a, b) => a[0] - b[0]);
 function loopSpline(keys, ph) {
@@ -413,7 +426,52 @@ export class Player {
     B.hand_R.rotation.set(run * aR.hand - 0.1 * air, 0, run * aR.handRoll);
 
     this._ground(run);
-    if (RUN_CLIP) this._mocap(phase, air, hit);
+    if ((this.runStyle ?? 'cartoon') === 'cartoon') this._cartoon(phase, air, hit);
+    else if (RUN_CLIP) this._mocap(phase, air, hit);
+  }
+
+  /**
+   * The cartoon game run the client asked for (their reference video): quick,
+   * upright, a big heel kick with the sole flipping up behind, feet under the
+   * body, arms hanging close with a small swing. Keyed poses, smoothly looped;
+   * the procedural jump tuck / hit flinch blend in on top.
+   */
+  _cartoon(phase, air, hit) {
+    const B = this.bones, w = Math.min(1, Math.max(air, hit * 0.6)); if (w >= 1) return;
+    const t = (((phase / TAU) % 1) + 1) % 1;
+    const set = (bone, x, y, z, order) => { _e.set(x, y, z, order || bone.rotation.order); _cq.setFromEuler(_e); if (w > 0) _cq.slerp(bone.quaternion, w); bone.quaternion.copy(_cq); };
+    const s = Math.sin(TAU * (t - 0.22)), c = Math.cos(TAU * (t - 0.22));   // + : left arm forward / right leg forward
+    // body: upright, a small twist with the arms and a little roll over the planted foot
+    set(B.hips, 0.04, 0.09 * c, 0.03 * Math.cos(TAU * t));
+    set(B.spine, 0.05, -0.06 * c, -0.02 * Math.cos(TAU * t));
+    set(B.chest, 0.02, -0.07 * c, 0);
+    set(B.neck, -0.04, 0.06 * c, 0);
+    set(B.head, -0.03, 0.05 * c, 0);
+    // legs
+    const NARROW = this.legNarrow ?? 0.12, KTW = this.kickTwist ?? 0.6;   // the kicked foot rises close behind the body, not out to the side
+    for (const [sd, off, side] of [['L', 0, 1], ['R', 0.5, -1]]) {
+      const u = t - off, th = ctKey(CT_THIGH, u), kn = ctKey(CT_KNEE, u), ft = ctKey(CT_FOOT, u);
+      const kick = Math.max(0, (kn - 0.6) / 2);   // 0 in stance … ~1 at the top of the heel kick
+      set(B['thigh_' + sd], th, side * KTW * kick, -side * NARROW);
+      set(B['shin_' + sd], kn, 0, 0);
+      set(B['foot_' + sd], -(th + kn) * 0.55 + ft, 0, 0);   // sole kept near level in stance; toes point in the kick
+    }
+    // arms: hang close, slightly bent, a small swing opposite the legs
+    const SW = this.armSwing ?? 0.42;
+    const AZ = this.armOut ?? -0.06, FZ = this.foreIn ?? 0.18;
+    set(B.upperarm_L, 0.12 - SW * c, 0, AZ);
+    set(B.upperarm_R, 0.12 + SW * c, 0, -AZ);
+    set(B.forearm_L, -0.85 - 0.25 * Math.max(0, c), 0, -FZ);
+    set(B.forearm_R, -0.85 - 0.25 * Math.max(0, -c), 0, FZ);
+    set(B.hand_L, -0.1, 0, 0); set(B.hand_R, -0.1, 0, 0);
+    // ground: the lowest foot rests on the road, with a short flight between steps
+    const procY = this.body.position.y;
+    this.body.position.y = 0; this.group.updateMatrixWorld(true);
+    let low = Infinity; for (const [bone, pts] of this.footPts) for (const q of pts) low = Math.min(low, this._v.copy(q).applyMatrix4(bone.matrixWorld).y);
+    low -= this.group.position.y;
+    const fl = (x) => { const v = ((x % 0.5) + 0.5) % 0.5; return v > 0.26 && v < 0.5 ? Math.sin(Math.PI * (v - 0.26) / 0.24) : 0; };
+    this.body.position.y = (-low + 0.03 + 0.05 * fl(t)) * (1 - w) + procY * w;
+    this._sway = 0.012 * Math.cos(TAU * t) * (1 - w) + (this._sway || 0) * w;
   }
 
   /**
@@ -443,6 +501,20 @@ export class Player {
       _qb.setFromAxisAngle(_X, (this.torsoBack ?? -0.35) * k0); B.spine.quaternion.multiply(_qb);
       _qb.setFromAxisAngle(_X, (this.chestFwd ?? 0.45) * k0); B.chest.quaternion.multiply(_qb);
       _qb.setFromAxisAngle(_X, (this.neckFwd ?? 0.05) * k0); B.neck.quaternion.multiply(_qb);
+      // cartoon heel kick (client reference): after toe-off the knee folds deep
+      // and the foot flips up behind, sole to the camera. Both clips start at the
+      // left foot's mid-stance, so the phase tells each leg where it is.
+      const cyc = (((phase / (Math.PI * 2)) % 1) + 1) % 1;
+      const bump = (x, a, pk, b2) => { const t = ((x % 1) + 1) % 1; if (t <= a || t >= b2) return 0; return t < pk ? 0.5 - 0.5 * Math.cos(Math.PI * (t - a) / (pk - a)) : 0.5 + 0.5 * Math.cos(Math.PI * (t - pk) / (b2 - pk)); };
+      const KICK = (this.heelKick ?? 1.15) * k0, POINT = (this.toePoint ?? 0.55) * k0;
+      for (const [sd, off] of [['L', 0], ['R', 0.5]]) {
+        const e = bump(cyc - off, 0.12, 0.36, 0.72);
+        _qb.setFromAxisAngle(_X, KICK * e); B['shin_' + sd].quaternion.multiply(_qb);
+        _qb.setFromAxisAngle(_X, POINT * e); B['foot_' + sd].quaternion.multiply(_qb);
+      }
+      // arms hang closer and straighter, with a smaller swing (client reference)
+      const EXT = (this.elbowOpen ?? 0.5) * k0;
+      _qb.setFromAxisAngle(_X, EXT); B.forearm_L.quaternion.multiply(_qb); B.forearm_R.quaternion.multiply(_qb);
       // narrow track: the feet land close together under the body (client reference)
       const ad = (this.legNarrow ?? 0.09) * k0;
       _qb.setFromAxisAngle(_Z, -ad); B.thigh_L.quaternion.premultiply(_qb);
@@ -457,7 +529,7 @@ export class Player {
       B.hand_L.quaternion.slerp(_qa.identity(), 1 - w); B.hand_R.quaternion.slerp(_qa.identity(), 1 - w);
       // the recorded runner was slim: open the arms out at the shoulder and keep
       // the forearms from crossing in front, so arms and body read apart
-      const k = 1 - w, AB = this.armOpen ?? -0.32, FO = this.foreOpen ?? 0.1;   // shoulders relaxed (approved option 3): arms lower so the shirt is not pulled up, elbows still a little out
+      const k = 1 - w, AB = this.armOpen ?? -0.45, FO = this.foreOpen ?? 0.06;   // shoulders relaxed (approved option 3): arms lower so the shirt is not pulled up, elbows still a little out
       _qb.setFromAxisAngle(_Z, AB * k); B.upperarm_L.quaternion.premultiply(_qb);
       _qb.setFromAxisAngle(_Z, -AB * k); B.upperarm_R.quaternion.premultiply(_qb);
       _qb.setFromAxisAngle(_Y, FO * k); B.forearm_L.quaternion.premultiply(_qb);
@@ -541,7 +613,7 @@ export class Player {
     // A natural cadence: ~3.3 steps/s at the start, ~4 at top speed (a real
     // runner, even sprinting, rarely passes 4.5). The road is fast; he covers
     // it with long strides rather than sewing-machine legs.
-    const rate = THREE.MathUtils.clamp(9.5 + speed * 0.18, 14.8, 17.3);   // ~4.7 steps/s at the start, ~5.5 at top speed: a snappy cartoon-game run (client reference)
+    const rate = THREE.MathUtils.clamp(8.8 + speed * 0.16, 13.4, 15.6);   // ~4.3 steps/s at the start, ~5 at top speed (the client reference: ~4.3)
     this.strideRate += (rate - this.strideRate) * Math.min(1, dt * 3);
     // no two strides alike: slow, smooth drifts in rhythm, arm swing and twist
     this.natT = (this.natT || 0) + dt;
