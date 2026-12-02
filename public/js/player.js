@@ -547,7 +547,7 @@ export class Player {
       this.body.position.y = 0; this.group.updateMatrixWorld(true);
       let low = Infinity; for (const [bone, pts] of this.footPts) for (const q of pts) low = Math.min(low, this._v.copy(q).applyMatrix4(bone.matrixWorld).y);
       low -= this.group.position.y;
-      this.body.position.y = (-low + 0.03 + Math.max(0, lerp('flight') - 0.008)) * (1 - w) + procY * w;   // (small dead zone: the planted foot stays put)
+      this.body.position.y = (-low + 0.03 + Math.max(0, lerp('flight') * (this.bounce ?? (C.exact ? 0.4 : 1)) - 0.008)) * (1 - w) + procY * w;   // bounce toned down for the client clip   // (small dead zone: the planted foot stays put)
     }
   }
 
