@@ -67,7 +67,7 @@ const HARMONICS = 7;                     // smoothing: keep this many harmonics 
       const lat = v.dot(ax); const rest = v.clone().addScaledVector(ax, -lat);
       return rest.addScaledVector(ax, (side * out * len) * (1 - KEEP) + lat * KEEP); };
     const samples = [];
-    const LEG_GAIN = { thigh_L: 1.3, thigh_R: 1.3, shin_L: 1.35, shin_R: 1.35, foot_L: 1.15, foot_R: 1.15 }, FLIGHT = 1.5;
+    const LEG_GAIN = { thigh_L: 1.12, thigh_R: 1.12, shin_L: 1.65, shin_R: 1.65, foot_L: 1.25, foot_R: 1.25 }, FLIGHT = 1.0;   // cartoon game run: big heel kick, compact stride
     for (let s = 0; s < S; s++) {
       const f = at(I + (J - I) * s / S);
       const P = (k) => f[k].clone().applyAxisAngle(Y, -yaw);

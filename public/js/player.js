@@ -443,6 +443,10 @@ export class Player {
       _qb.setFromAxisAngle(_X, (this.torsoBack ?? -0.35) * k0); B.spine.quaternion.multiply(_qb);
       _qb.setFromAxisAngle(_X, (this.chestFwd ?? 0.45) * k0); B.chest.quaternion.multiply(_qb);
       _qb.setFromAxisAngle(_X, (this.neckFwd ?? 0.05) * k0); B.neck.quaternion.multiply(_qb);
+      // narrow track: the feet land close together under the body (client reference)
+      const ad = (this.legNarrow ?? 0.09) * k0;
+      _qb.setFromAxisAngle(_Z, -ad); B.thigh_L.quaternion.premultiply(_qb);
+      _qb.setFromAxisAngle(_Z, ad); B.thigh_R.quaternion.premultiply(_qb);
       // torso twist: the recorded shoulders turn a lot against the hips; keep a share of it
       const tw = this.torsoTwist ?? 0.4;   // calmer chest (approved option 3)
       if (tw !== 1) for (const n of ['spine', 'chest']) {
@@ -537,7 +541,7 @@ export class Player {
     // A natural cadence: ~3.3 steps/s at the start, ~4 at top speed (a real
     // runner, even sprinting, rarely passes 4.5). The road is fast; he covers
     // it with long strides rather than sewing-machine legs.
-    const rate = THREE.MathUtils.clamp(6.6 + speed * 0.15, 10.9, 13.2);   // ~3.5 steps/s at the start, ~4.2 at top speed: a quick running rhythm, not a jog
+    const rate = THREE.MathUtils.clamp(9.5 + speed * 0.18, 14.8, 17.3);   // ~4.7 steps/s at the start, ~5.5 at top speed: a snappy cartoon-game run (client reference)
     this.strideRate += (rate - this.strideRate) * Math.min(1, dt * 3);
     // no two strides alike: slow, smooth drifts in rhythm, arm swing and twist
     this.natT = (this.natT || 0) + dt;
