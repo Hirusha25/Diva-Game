@@ -19,6 +19,8 @@ const [glb, clipName, out = 'public/js/runclip.js'] = process.argv.slice(2);
     const clip = g.animations.find((a) => a.name === clipName); if (!clip) throw new Error('no clip ' + clipName + ' in ' + g.animations.map((a) => a.name));
     const by = {}; g.scene.traverse((o) => { if (o.isBone) by[o.name.replace('mixamorig:', '').replace('mixamorig', '')] = o; });
     g.scene.updateMatrixWorld(true); const bind = {}; for (const k in by) bind[k] = new THREE.Vector3().setFromMatrixPosition(by[k].matrixWorld);   // rest pose (same model as ours)
+    const wq = (o) => { const q = new THREE.Quaternion(); o.matrixWorld.decompose(new THREE.Vector3(), q, new THREE.Vector3()); return q; };
+    const bindQ = {}; for (const k in by) bindQ[k] = wq(by[k]);   // rest world rotations (full, incl. twist)
     const mixer = new THREE.AnimationMixer(g.scene); mixer.clipAction(clip).play();
     const at = (t) => { mixer.setTime(t); g.scene.updateMatrixWorld(true); const o = {}; for (const k in by) o[k] = new THREE.Vector3().setFromMatrixPosition(by[k].matrixWorld); return o; };
     const S = 96, dur = clip.duration;
@@ -42,6 +44,12 @@ const [glb, clipName, out = 'public/js/runclip.js'] = process.argv.slice(2);
     const ourFootRest = (sd, L) => { const d = footRest(L).applyAxisAngle(Y, -yaw); const wq = new THREE.Quaternion(); B['foot_' + sd].getWorldQuaternion(wq);
       const gq = new THREE.Quaternion(); pl.group.getWorldQuaternion(gq); const dq = gq.clone().invert().multiply(wq); return d.applyQuaternion(dq.invert()).normalize(); };
     const footRestL = ourFootRest('L', 'Left'), footRestR = ourFootRest('R', 'Right');
+    // our rest world rotations (identity local rotations = the bind pose of our rig), relative to the rig root
+    for (const n of names) B[n].quaternion.identity(); pl.group.updateMatrixWorld(true);
+    const rigRoot = B.hips.parent, rootInv = wq(rigRoot).invert();
+    const ourBindQ = {}; for (const n of names) ourBindQ[n] = rootInv.clone().multiply(wq(B[n]));
+    const Ry = new THREE.Quaternion().setFromAxisAngle(Y, -yaw), RyInv = Ry.clone().invert();
+    const LEG = { thigh_L: 'LeftUpLeg', shin_L: 'LeftLeg', foot_L: 'LeftFoot', thigh_R: 'RightUpLeg', shin_R: 'RightLeg', foot_R: 'RightFoot' };
     const q = Object.fromEntries(names.map((n) => [n, []])), low = [], hipY = [];
     for (let s = 0; s < S; s++) {
       const f = at(dur * s / S); const P = (k) => f[k].clone().applyAxisAngle(Y, -yaw); const d = (a, c) => P(c).sub(P(a));
@@ -59,6 +67,9 @@ const [glb, clipName, out = 'public/js/runclip.js'] = process.argv.slice(2);
         W['shin_' + sd] = swing(W['thigh_' + sd], restDir(B['foot_' + sd]), d(L + 'Leg', L + 'Foot'));
         W['foot_' + sd] = swing(W['shin_' + sd], sd === 'L' ? footRestL : footRestR, d(L + 'Foot', L + 'ToeBase'));
       }
+      // legs: the source bone's full rotation change from its rest pose (twist included), so knees and
+      // ankles bend about the right axes and the lower legs keep their shape
+      for (const [n, k] of Object.entries(LEG)) { const delta = Ry.clone().multiply(wq(by[k])).multiply(bindQ[k].clone().invert()).multiply(RyInv); W[n] = delta.multiply(ourBindQ[n]); }
       for (const n of names) { const lq = (parentOf[n] ? local(W[parentOf[n]], W[n]) : W[n]).normalize(); q[n].push(...lq.toArray().map((v) => +v.toFixed(4))); }
       low.push(Math.min(f.LeftFoot.y, f.LeftToeBase.y, f.RightFoot.y, f.RightToeBase.y)); hipY.push(f.Hips.y);
     }
