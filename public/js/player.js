@@ -426,7 +426,7 @@ export class Player {
     B.hand_R.rotation.set(run * aR.hand - 0.1 * air, 0, run * aR.handRoll);
 
     this._ground(run);
-    if ((this.runStyle ?? 'cartoon') === 'cartoon') this._cartoon(phase, air, hit);
+    if ((this.runStyle ?? (RUN_CLIP && RUN_CLIP.exact ? 'mocap' : 'cartoon')) === 'cartoon') this._cartoon(phase, air, hit);
     else if (RUN_CLIP) this._mocap(phase, air, hit);
   }
 
@@ -493,7 +493,7 @@ export class Player {
       const bone = B[n]; if (w > 0) _qa.slerp(bone.quaternion, w);
       bone.quaternion.copy(_qa);
     }
-    if (w < 1) {
+    if (w < 1 && !C.exact) {   // (an exact clip, e.g. the client's Mixamo run, is played untouched)
       // posture: the recorded runners lean ~15° from the hips with the head
       // tipped back, which read as the chest pushed forward; straighten the
       // back to a slight lean and bring the head level over the shoulders
@@ -613,7 +613,10 @@ export class Player {
     // A natural cadence: ~3.3 steps/s at the start, ~4 at top speed (a real
     // runner, even sprinting, rarely passes 4.5). The road is fast; he covers
     // it with long strides rather than sewing-machine legs.
-    const rate = THREE.MathUtils.clamp(8.8 + speed * 0.16, 13.4, 15.6);   // ~4.3 steps/s at the start, ~5 at top speed (the client reference: ~4.3)
+    const exact = RUN_CLIP && RUN_CLIP.exact && (this.runStyle ?? 'mocap') === 'mocap';
+    const rate = exact
+      ? (Math.PI * 2 / RUN_CLIP.stride) * THREE.MathUtils.clamp(1 + (speed - 24) * 0.008, 1, 1.15)   // the clip's own speed (one loop per 0.633 s), up to 15% quicker at top speed
+      : THREE.MathUtils.clamp(8.8 + speed * 0.16, 13.4, 15.6);   // ~4.3 steps/s at the start, ~5 at top speed
     this.strideRate += (rate - this.strideRate) * Math.min(1, dt * 3);
     // no two strides alike: slow, smooth drifts in rhythm, arm swing and twist
     this.natT = (this.natT || 0) + dt;
@@ -621,7 +624,7 @@ export class Player {
     const T = this.natT;
     this._nz = { rate: n(T, 0.83, 1.71, 2.9), arm: n(T + 7, 0.61, 1.37, 2.23), twist: n(T + 13, 0.47, 1.13, 1.97), head: n(T + 21, 0.39, 0.91, 1.6) };
     this._lean = THREE.MathUtils.clamp((speed - 20) / 25, 0, 1);   // leans in a touch as he speeds up
-    this.runTime += dt * this.strideRate * (1 + 0.035 * this._nz.rate);
+    this.runTime += dt * this.strideRate * (exact ? 1 : 1 + 0.035 * this._nz.rate);   // an exact clip keeps its own even timing
 
     if (this.bones) {
       this._pose(this.runTime, air, hit);
