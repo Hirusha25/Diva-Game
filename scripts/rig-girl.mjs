@@ -121,7 +121,7 @@ if (process.env.MATCH !== '0') {
     const chain = [['upperarm_' + sd, 'forearm_' + sd, 'upperarm'], ['forearm_' + sd, 'hand_' + sd, 'forearm'], ['thigh_' + sd, 'shin_' + sd, 'thigh'], ['shin_' + sd, 'foot_' + sd, 'shin']];
     NJ['upperarm_' + sd] = torsoT(J['upperarm_' + sd]); NJ['thigh_' + sd] = torsoT(J['thigh_' + sd]);
     for (const [a, c, kind] of chain) { const u = [J[c][0] - J[a][0], J[c][1] - J[a][1], J[c][2] - J[a][2]], L = Math.hypot(...u), d = u.map((x) => x / L);
-      const L2 = boyLen(a, c); NJ[c] = [NJ[a][0] + d[0] * L2, NJ[a][1] + d[1] * L2, NJ[a][2] + d[2] * L2]; seg[a] = { a: J[a], d, L, a2: NJ[a], L2, g: thick[kind] }; }
+      const L2 = boyLen(a, c) * (kind === 'thigh' || kind === 'shin' ? Number(process.env.LEGK || 1) : 1); NJ[c] = [NJ[a][0] + d[0] * L2, NJ[a][1] + d[1] * L2, NJ[a][2] + d[2] * L2]; seg[a] = { a: J[a], d, L, a2: NJ[a], L2, g: thick[kind] }; }
   }
   for (const n of ['hips', 'spine', 'chest', 'neck', 'head']) NJ[n] = torsoT(J[n]);
   const leafK = { hand_L: 1, hand_R: 1, foot_L: shoeK, foot_R: shoeK };
