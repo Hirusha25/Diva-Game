@@ -9,6 +9,8 @@ import { readFile, writeFile, mkdir, cp } from 'node:fs/promises';
 import path from 'node:path';
 
 const out = process.argv[2] || 'dist';
+// which runner the game uses (public/js/config.js RUNNER_MODEL): only its files are embedded
+const GIRL = /RUNNER_MODEL\s*=\s*'runner-girl'/.test(await readFile('public/js/config.js', 'utf8'));
 await mkdir(out, { recursive: true });
 
 const result = await build({
@@ -38,7 +40,7 @@ if (inline) {
     'assets/textures/bush-1.webp', 'assets/textures/bush-2.webp', 'assets/textures/bush-3.webp', 'assets/textures/bush-4.webp', 'assets/textures/bus-stand.webp', 'assets/textures/bush-long.webp', 'assets/textures/bush-long-2.webp', 'assets/textures/bush-long-3.webp', 'assets/textures/bush-long-4.webp', 'assets/textures/bunch-1.webp', 'assets/textures/bunch-2.webp', 'assets/textures/bunch-3.webp', 'assets/textures/long-L1.webp', 'assets/textures/long-L2.webp', 'assets/textures/bunch-L1.webp', 'assets/textures/bunch-L2.webp', 'assets/textures/bunch-L3.webp',
     'assets/textures/card-leaf-1.webp', 'assets/textures/card-leaf-2.webp', 'assets/textures/card-leaf-3.webp', 'assets/textures/card-flower-white.webp', 'assets/textures/card-flower-pink.webp',
     'assets/ui/cover-bg.webp', 'assets/ui/glow.webp', 'assets/ui/hcb.webp', 'assets/ui/logo.webp', 'assets/ui/tagline.webp', 'assets/ui/heroes.webp', 'assets/ui/ribbon.webp', 'assets/ui/start.webp',
-    'assets/textures/packs/pack-gardenia.webp', 'assets/textures/packs/pack-jasmine.webp', 'assets/textures/packs/pack-lotus.webp', 'assets/textures/packs/pack-rose.webp', 'assets/textures/packs/pack-sepalika.webp', 'assets/textures/runner-clean.webp', 'assets/textures/runner-outfit.webp', 'assets/textures/props2/banana.webp',
+    'assets/textures/packs/pack-gardenia.webp', 'assets/textures/packs/pack-jasmine.webp', 'assets/textures/packs/pack-lotus.webp', 'assets/textures/packs/pack-rose.webp', 'assets/textures/packs/pack-sepalika.webp', ...(GIRL ? ['assets/textures/runner-girl-clean.webp', 'assets/textures/runner-girl-outfit.webp'] : ['assets/textures/runner-clean.webp', 'assets/textures/runner-outfit.webp']), 'assets/textures/props2/banana.webp',
     'assets/textures/props2/bus.webp', 'assets/textures/props2/smoke.webp', 'assets/ui/flower-bubble.webp', 'assets/ui/shirt-clean.webp', 'assets/ui/shirt-dirty.webp', 'assets/ui/runner-run.webp', 'assets/ui/grass.webp', 'assets/ui/winner.webp', 'assets/ui/thanks.webp',
     'assets/textures/stains/mud-1.webp', 'assets/textures/stains/mud-2.webp', 'assets/textures/stains/sand-1.webp',
     'assets/textures/busstop/poster.webp', 'assets/textures/busstop/sign.webp', 'assets/textures/busstop/roof.webp',
@@ -53,7 +55,7 @@ if (inline) {
   }
   const data = {
     models: {
-      'assets/models/runner.glb': (await readFile('public/assets/models/runner.glb')).toString('base64'),
+      [GIRL ? 'assets/models/runner-girl.glb' : 'assets/models/runner.glb']: (await readFile(GIRL ? 'public/assets/models/runner-girl.glb' : 'public/assets/models/runner.glb')).toString('base64'),   // only the runner in use
     },
     json: {
       'assets/textures/trees.json': JSON.parse(await readFile('public/assets/textures/trees.json', 'utf8')),

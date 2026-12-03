@@ -16,7 +16,8 @@ import { stat } from 'node:fs/promises';
 
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
-const doc = await io.read('public/assets/models/runner.glb');
+const RUNNER = process.env.RUNNER || 'runner';   // 'runner' (the boy) or 'runner-girl'
+const doc = await io.read(`public/assets/models/${RUNNER}.glb`);
 const img = Buffer.from(doc.getRoot().listMaterials()[0].getBaseColorTexture().getImage());
 const prim = doc.getRoot().listMeshes()[0].listPrimitives()[0];
 const jointNames = doc.getRoot().listSkins()[0].listJoints().map((j) => j.getName());
@@ -141,7 +142,7 @@ for (let i = 0; i < n; i++) { const w = bl[i * 4 + 3] / 255; const [r, g, b] = a
       for (const j of [i - 1, i + 1, i - N, i + N]) if (filled[j]) { for (let k = 0; k < 4; k++) nx[i * 4 + k] = src[j * 4 + k]; nf[i] = 1; break; } }
     src = nx; filled.set(nf); }
   src.copy(out); }
-const file = 'public/assets/textures/runner-clean.webp';
+const file = `public/assets/textures/${RUNNER}-clean.webp`;
 await sharp(out, { raw: { width: N, height: N, channels: 4 } }).webp({ quality: 85, alphaQuality: 80 }).toFile(file);
 { // outfit mask, gutters padded from the nearest piece like the clean map
   const filled = Uint8Array.from(used); let m = Buffer.from(outfit.map((v) => v * 255));
@@ -149,6 +150,6 @@ await sharp(out, { raw: { width: N, height: N, channels: 4 } }).webp({ quality: 
     for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const i = y * N + x; if (filled[i]) continue;
       for (const j of [i - 1, i + 1, i - N, i + N]) if (filled[j]) { nx[i] = m[j]; nf[i] = 1; break; } }
     m = nx; filled.set(nf); }
-  await sharp(m, { raw: { width: N, height: N, channels: 1 } }).blur(0.8).webp({ quality: 80 }).toFile('public/assets/textures/runner-outfit.webp');
-  console.log('outfit mask → public/assets/textures/runner-outfit.webp'); }
+  await sharp(m, { raw: { width: N, height: N, channels: 1 } }).blur(0.8).webp({ quality: 80 }).toFile(`public/assets/textures/${RUNNER}-outfit.webp`);
+  console.log(`outfit mask → public/assets/textures/${RUNNER}-outfit.webp`); }
 console.log('mud pixels found:', kept, '→', file, ((await stat(file)).size / 1024).toFixed(0) + ' KB');

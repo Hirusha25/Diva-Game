@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { LANE_WIDTH, LANE_COUNT, LANE_SWITCH_SPEED, JUMP } from './config.js';
 import { Sparkles, glowTexture, additive } from './fx.js';
-import { RUN_CLIP, RUN_CLIPS } from './runclip.js';   // motion-captured run (scripts/mocap/bake-run.cjs)
+import { RUNNER_MODEL } from './config.js';
+import * as BOY_CLIP from './runclip.js';        // the approved run baked onto the boy's rig
+import * as GIRL_CLIP from './runclip-girl.js';  // the same run baked onto the girl's rig (scripts/mocap/bake-glb.cjs)
+const { RUN_CLIP, RUN_CLIPS } = RUNNER_MODEL === 'runner-girl' ? GIRL_CLIP : BOY_CLIP;
 
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _Z = new THREE.Vector3(0, 0, 1), _Y = new THREE.Vector3(0, 1, 0), _X = new THREE.Vector3(1, 0, 0);
 
@@ -120,7 +123,10 @@ export class Player {
     this.bones.thigh_L.rotation.order = 'YZX'; this.bones.thigh_R.rotation.order = 'YZX';
     this.bones.upperarm_L.rotation.order = 'YXZ'; this.bones.upperarm_R.rotation.order = 'YXZ';   // outward angle first, then the swing
     // heel and toe of each foot, in the foot bone's space (model units)
-    const pts = () => [new THREE.Vector3(0, -0.12, -0.05), new THREE.Vector3(0, -0.12, 0.2)];
+    // (the sole sits this far below the ankle bone: from the rest pose, so it fits each model)
+    const ankleY = this.hipsRestY + this.bones.thigh_L.position.y + this.bones.shin_L.position.y + this.bones.foot_L.position.y;
+    const soleDrop = -(ankleY + 1) + 0.01;
+    const pts = () => [new THREE.Vector3(0, soleDrop, -0.05), new THREE.Vector3(0, soleDrop, 0.2)];
     this.footPts = [[this.bones.foot_L, pts()], [this.bones.foot_R, pts()]];
     this._v = new THREE.Vector3();
     // leg geometry for the stance IK (model units; sole of the foot at y = -0.99)
