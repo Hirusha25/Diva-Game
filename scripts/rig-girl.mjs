@@ -77,10 +77,10 @@ const J2 = new Uint16Array(nV * 4), W2 = new Float32Array(nV * 4);
     top.forEach(([b, x], k) => { J2[i * 4 + k] = b; W2[i * 4 + k] = x / s; }); } }
 
 // ------------------------------------------------- reshape her to the boy's build
-// (MATCH=0 to skip) Same skeleton proportions as the boy (leg and arm lengths,
+// (MATCH=1 to apply) Same skeleton proportions as the boy (leg and arm lengths,
 // hip and shoulder heights), his torso width/depth at each height, his limb
 // thickness and shoe size; her face, hair and outfit stay hers.
-if (process.env.MATCH !== '0') {
+if (process.env.MATCH === '1') {   // reshape to the boy's build: off by default (her original body was chosen)
   const { sections } = await import('./measure-sections.mjs');
   const boy = await sections('public/assets/models/runner.glb'); const BJ = boy.J;
   const nb = names.length, idx = (n) => names.indexOf(n);
