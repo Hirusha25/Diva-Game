@@ -76,6 +76,86 @@ const J2 = new Uint16Array(nV * 4), W2 = new Float32Array(nV * 4);
     const top = [...acc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4); const s = top.reduce((a, [, x]) => a + x, 0) || 1;
     top.forEach(([b, x], k) => { J2[i * 4 + k] = b; W2[i * 4 + k] = x / s; }); } }
 
+// ------------------------------------------------- reshape her to the boy's build
+// (MATCH=0 to skip) Same skeleton proportions as the boy (leg and arm lengths,
+// hip and shoulder heights), his torso width/depth at each height, his limb
+// thickness and shoe size; her face, hair and outfit stay hers.
+if (process.env.MATCH !== '0') {
+  const { sections } = await import('./measure-sections.mjs');
+  const boy = await sections('public/assets/models/runner.glb'); const BJ = boy.J;
+  const nb = names.length, idx = (n) => names.indexOf(n);
+  // torso vertical map: hip socket, shoulder, base of skull keep their roles
+  const knots = [[-1, -1], [J.thigh_L[1], BJ.thigh_L[1]], [J.upperarm_L[1], BJ.upperarm_L[1]], [J.head[1], BJ.head[1]], [1, 1 - (J.head[1] - BJ.head[1])]];
+  const fy = (y) => { for (let k = 0; k < knots.length - 1; k++) { const [a0, b0] = knots[k], [a1, b1] = knots[k + 1]; if (y <= a1 || k === knots.length - 2) { const t = (y - a0) / (a1 - a0); return b0 + t * (b1 - b0); } } };
+  // torso width / depth ratios along her height (boy measured at the mapped height)
+  const domB = []; const dom = new Int32Array(nV); for (let i = 0; i < nV; i++) dom[i] = J2[i * 4];
+  const ext = (pts, k) => { const v = pts.map((q) => q[k]).sort((x, y) => x - y); return v.length > 6 ? v[Math.floor(v.length * 0.96)] - v[Math.floor(v.length * 0.04)] : 0; };
+  const girlPts = []; for (let i = 0; i < nV; i++) { const q = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]; const b = names[dom[i]]; if (['hips', 'spine', 'chest'].includes(b) && Math.abs(q[0]) < Math.abs(J.upperarm_L[0]) + 0.02 && !(q[2] < -0.1 && q[1] > 0.2)) girlPts.push(q); }
+  const { NodeIO: _N } = await import('@gltf-transform/core');
+  const boyPts = await (async () => { const { MeshoptDecoder } = await import('meshoptimizer'); await MeshoptDecoder.ready; const io2 = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+    const d2 = await io2.read('public/assets/models/runner.glb'); const pr = d2.getRoot().listMeshes()[0].listPrimitives()[0]; const jn2 = d2.getRoot().listSkins()[0].listJoints().map((j) => j.getName());
+    const PP = pr.getAttribute('POSITION'), JJ = pr.getAttribute('JOINTS_0'), WW = pr.getAttribute('WEIGHTS_0'); const o = []; const q = [0, 0, 0], jj = [0, 0, 0, 0], ww = [0, 0, 0, 0];
+    for (let i = 0; i < PP.getCount(); i++) { PP.getElement(i, q); JJ.getElement(i, jj); WW.getElement(i, ww); let k = 0; for (let t = 1; t < 4; t++) if (ww[t] > ww[k]) k = t; if (['hips', 'spine', 'chest'].includes(jn2[jj[k]])) o.push([...q]); } return o; })();
+  const prof = []; for (let y = J.thigh_L[1] - 0.02; y <= J.upperarm_L[1] + 0.01; y += 0.03) { const yb = fy(y);
+    const g = girlPts.filter((q) => Math.abs(q[1] - y) < 0.02), bpt = boyPts.filter((q) => Math.abs(q[1] - yb) < 0.02 * (yb - BJ.thigh_L[1] > 0 ? 1.4 : 1));
+    const gw = ext(g, 0), gd = ext(g, 2), bw = ext(bpt, 0), bd = ext(bpt, 2);
+    if (gw > 0.05 && bw > 0.05) prof.push([y, Math.min(1.6, Math.max(0.85, bw / gw)), Math.min(1.6, Math.max(0.85, bd / gd))]); }
+  // robust: one width and one depth ratio for the whole torso (median), within a sensible range
+  const med = (k) => { const v = prof.map((r) => r[k]).sort((x, y) => x - y); return v[v.length >> 1] || 1; };
+  const GX = Math.min(Number(process.env.GX || 9), Math.max(1, Math.min(1.35, med(1)))), GZ = Math.min(Number(process.env.GZ || 9), Math.max(1, Math.min(1.35, med(2))));
+  for (const r of prof) { r[1] = GX; r[2] = GZ; }
+  console.log('torso width x', GX.toFixed(2), 'depth x', GZ.toFixed(2));
+  const prAt = (y, k) => { if (!prof.length) return 1; if (y <= prof[0][0]) return prof[0][k]; if (y >= prof[prof.length - 1][0]) return prof[prof.length - 1][k];
+    for (let i = 0; i < prof.length - 1; i++) if (y <= prof[i + 1][0]) { const t = (y - prof[i][0]) / (prof[i + 1][0] - prof[i][0]); return prof[i][k] + t * (prof[i + 1][k] - prof[i][k]); } return 1; };
+  // smooth the profile (neighbours) so the body has no ridges
+  const torsoT = (q) => { const y = q[1]; const blend = Math.min(1, Math.max(0, (J.head[1] - 0.02 - y) / 0.08));   // no widening at the head
+    const gx = 1 + (prAt(y, 1) - 1) * blend, gz = 1 + (prAt(y, 2) - 1) * blend; return [q[0] * gx, fy(y), q[2] * gz]; };
+  // limbs: segment a->c maps to a'->c' (her direction, his length); radial thickness scaled
+  const boyLen = (a, c) => Math.hypot(BJ[c][0] - BJ[a][0], BJ[c][1] - BJ[a][1], BJ[c][2] - BJ[a][2]);
+  // limb thickness (tuned by eye against the boy's silhouette: his legs and arms read fuller)
+  const thick = { upperarm: Number(process.env.T_UA || 1.0), forearm: Number(process.env.T_FA || 0.95), thigh: Number(process.env.T_TH || 1.12), shin: Number(process.env.T_SH || 1.14) };
+  const shoeK = ((boy.shoe_L.len + boy.shoe_R.len) / 2) / 0.403;
+  console.log('limb thickness x', Object.entries(thick).map(([k, v]) => k + ' ' + v.toFixed(2)).join(', '), ' shoe x', shoeK.toFixed(2));
+  const NJ = { ...J }; const seg = {};
+  for (const sd of ['L', 'R']) {
+    const chain = [['upperarm_' + sd, 'forearm_' + sd, 'upperarm'], ['forearm_' + sd, 'hand_' + sd, 'forearm'], ['thigh_' + sd, 'shin_' + sd, 'thigh'], ['shin_' + sd, 'foot_' + sd, 'shin']];
+    NJ['upperarm_' + sd] = torsoT(J['upperarm_' + sd]); NJ['thigh_' + sd] = torsoT(J['thigh_' + sd]);
+    for (const [a, c, kind] of chain) { const u = [J[c][0] - J[a][0], J[c][1] - J[a][1], J[c][2] - J[a][2]], L = Math.hypot(...u), d = u.map((x) => x / L);
+      const L2 = boyLen(a, c); NJ[c] = [NJ[a][0] + d[0] * L2, NJ[a][1] + d[1] * L2, NJ[a][2] + d[2] * L2]; seg[a] = { a: J[a], d, L, a2: NJ[a], L2, g: thick[kind] }; }
+  }
+  for (const n of ['hips', 'spine', 'chest', 'neck', 'head']) NJ[n] = torsoT(J[n]);
+  const leafK = { hand_L: 1, hand_R: 1, foot_L: shoeK, foot_R: shoeK };
+  const T = (b, q) => { const n = names[b];
+    if (seg[n]) { const S = seg[n]; const v = [q[0] - S.a[0], q[1] - S.a[1], q[2] - S.a[2]]; const t = v[0] * S.d[0] + v[1] * S.d[1] + v[2] * S.d[2]; const r = [v[0] - t * S.d[0], v[1] - t * S.d[1], v[2] - t * S.d[2]]; const tt = t * S.L2 / S.L;
+      return [S.a2[0] + S.d[0] * tt + r[0] * S.g, S.a2[1] + S.d[1] * tt + r[1] * S.g, S.a2[2] + S.d[2] * tt + r[2] * S.g]; }
+    if (leafK[n]) { const k = leafK[n], a = J[n], a2 = NJ[n]; return [a2[0] + (q[0] - a[0]) * k, a2[1] + (q[1] - a[1]) * k, a2[2] + (q[2] - a[2]) * k]; }
+    if (n === 'head' || n === 'neck') { const a = J.head, a2 = NJ.head; return n === 'head' ? [q[0] + a2[0] - a[0], q[1] + a2[1] - a[1], q[2] + a2[2] - a[2]] : torsoT(q); }
+    return torsoT(q); };
+  const np = new Float32Array(nV * 3); const q = [0, 0, 0];
+  for (let i = 0; i < nV; i++) { q[0] = pos[i * 3]; q[1] = pos[i * 3 + 1]; q[2] = pos[i * 3 + 2]; let o0 = 0, o1 = 0, o2 = 0;
+    for (let k = 0; k < 4; k++) { const w = W2[i * 4 + k]; if (!w) continue; const t = T(J2[i * 4 + k], q); o0 += w * t[0]; o1 += w * t[1]; o2 += w * t[2]; }
+    np[i * 3] = o0; np[i * 3 + 1] = o1; np[i * 3 + 2] = o2; }
+  // soles back on y = -1
+  let mn = Infinity; for (let i = 0; i < nV; i++) mn = Math.min(mn, np[i * 3 + 1]); const dy = -1 - mn;
+  for (let i = 0; i < nV; i++) np[i * 3 + 1] += dy; for (const n of names) NJ[n] = [NJ[n][0], NJ[n][1] + dy, NJ[n][2]];
+  pos.set(np); for (const n of names) J[n] = NJ[n];
+  let mx = -Infinity; for (let i = 0; i < nV; i++) mx = Math.max(mx, pos[i * 3 + 1]); console.log('reshaped: height', (mx + 1).toFixed(3));
+  for (const n of names) console.log('  ', n.padEnd(11), J[n].map((v) => v.toFixed(3)).join(', '));
+  // normals: recompute on welded positions (UV seams stay smooth), tangents dropped (rebuilt by three if needed)
+  const keyOf = (i) => `${Math.round(pos[i * 3] * 2e4)},${Math.round(pos[i * 3 + 1] * 2e4)},${Math.round(pos[i * 3 + 2] * 2e4)}`;
+  const oldN = new Float32Array(nV * 3); for (let i = 0; i < nV; i++) oldN.set(NRM.getElement(i, [0, 0, 0]), i * 3);
+  const ixa = prim.getIndices().getArray(); const acc = new Map(); const kOf = []; for (let i = 0; i < nV; i++) kOf.push(keyOf(i));
+  for (let t = 0; t < ixa.length; t += 3) { const [a, b2, c] = [ixa[t], ixa[t + 1], ixa[t + 2]];
+    const e1 = [pos[b2 * 3] - pos[a * 3], pos[b2 * 3 + 1] - pos[a * 3 + 1], pos[b2 * 3 + 2] - pos[a * 3 + 2]], e2 = [pos[c * 3] - pos[a * 3], pos[c * 3 + 1] - pos[a * 3 + 1], pos[c * 3 + 2] - pos[a * 3 + 2]];
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    for (const v of [a, b2, c]) { const k = kOf[v]; const s2 = acc.get(k) || [0, 0, 0]; s2[0] += n[0]; s2[1] += n[1]; s2[2] += n[2]; acc.set(k, s2); } }
+  const nn = new Float32Array(nV * 3); for (let i = 0; i < nV; i++) { const s2 = acc.get(kOf[i]); let l = Math.hypot(...s2);
+    // keep the original normal's side (Meshy meshes can have inverted faces)
+    let v = l ? s2.map((x) => x / l) : [oldN[i * 3], oldN[i * 3 + 1], oldN[i * 3 + 2]];
+    if (v[0] * oldN[i * 3] + v[1] * oldN[i * 3 + 1] + v[2] * oldN[i * 3 + 2] < -0.2) v = v.map((x) => -x); nn.set(v, i * 3); }
+  NRM.setArray(nn); if (TAN) prim.setAttribute('TANGENT', null);
+}
+
 // ---------------------------------------------------------------- rebuild the doc
 const buffer = root.listBuffers()[0];
 P.setArray(pos);
