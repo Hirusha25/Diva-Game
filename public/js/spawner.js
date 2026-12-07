@@ -13,6 +13,14 @@ const DESPAWN_Z = 12;
  * glow and twinkles; collecting one sends it flying into the runner with a
  * sparkle burst. Stains are the mud / sand puddle pictures.
  */
+/** a soft oval glow, brightest round the rim of a puddle and fading out onto the road */
+function haloTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,.8)'); r.addColorStop(0.5, 'rgba(255,255,255,.9)'); r.addColorStop(0.68, 'rgba(255,255,255,.5)'); r.addColorStop(0.85, 'rgba(255,255,255,.14)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 const PACK_H = 1.25, PACK_Y = 1.45;
 const PACK_GLOW = { 'pack-rose': 0xff3fa4, 'pack-gardenia': 0x3fd6f0, 'pack-lotus': 0xb35cf0, 'pack-sepalika': 0xff7a2a, 'pack-jasmine': 0x55e06a };
 export class Spawner {
@@ -46,6 +54,10 @@ export class Spawner {
     this.stainKinds = stains.map((st) => ({ width: st.width, length: st.length,
       mat: new THREE.MeshBasicMaterial({ map: st.map, transparent: true, alphaTest: 0.08, depthWrite: false, toneMapped: false,
         polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }) }));
+    // a soft warm glow on the road round each puddle, gently pulsing, so the puddles
+    // stand out from the asphalt at speed
+    this.haloMat = new THREE.MeshBasicMaterial({ map: haloTexture(), color: 0xffbe3c, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending,
+      toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
     this.stainGeo = new THREE.CircleGeometry(0.75, 18).rotateX(-Math.PI / 2).scale(1.35, 1, 1);
     this.stainMat = new THREE.MeshStandardMaterial({ color: 0x5a3b16, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 });
     this.time = 0;
@@ -177,7 +189,9 @@ export class Spawner {
       const k = this.stainKinds[Math.floor(Math.random() * this.stainKinds.length)];
       mesh = new THREE.Mesh(this.stainGeo2, k.mat);   // flat on the road, picture's near edge toward the runner
       mesh.scale.set(k.width * (Math.random() < 0.5 ? 1 : -1), 1, k.length);
-      mesh.position.y = 0.02; mesh.renderOrder = 1;
+      mesh.position.y = 0.02; mesh.renderOrder = 2;   // after the road's tree-shadow overlay and the glow
+      const halo = new THREE.Mesh(this.stainGeo2, this.haloMat); halo.scale.set(1.6, 1, 1.8); halo.position.y = -0.006; halo.renderOrder = 1;
+      mesh.add(halo);
     } else {
       mesh = new THREE.Mesh(this.stainGeo, this.stainMat);
       mesh.position.y = 0.015;
@@ -193,14 +207,16 @@ export class Spawner {
    */
   /** not running (game over / lobby): items and buses just ride along with the road */
   drift(dt, distance) {
-    this.time += dt;
+    this.time += dt; this._pulse();
     for (const it of this.items) it.mesh.position.z += distance;
     for (const b of this.buses) { b.mesh.position.z += distance; updateBus(b.mesh, dt); }
     this.sparkles.update(dt);
   }
 
+  _pulse() { if (this.haloMat) this.haloMat.opacity = 0.8 + 0.2 * Math.sin(this.time * 4); }
+
   update(dt, distance, player) {
-    this.time += dt;
+    this.time += dt; this._pulse();
     this.nextSpawnIn -= distance; this.travelled = (this.travelled || 0) + distance;
     if (this.nextSpawnIn <= 0) {
       this._spawnPattern();

@@ -72,7 +72,7 @@ const state = {
   lives: LIVES,
   invulnerable: 0,
   packs: 0,
-  boostT: 0,       // flower-bubble speed boost (s left)
+  boostT: 0,       // (unused: the flower bubble no longer speeds the runner up)
   slipT: 0,        // banana slip slow-down (s left)
   maxLives: LIVES,
   clean: 0,
@@ -150,6 +150,7 @@ function showLobby() {
   showPlayerCard(false);
   hud.screens.cover.classList.remove('leaving', 'reg', 'cv-open');
   hud.show('cover');
+  sound.music('menu');
 }
 
 // player card: opens from the round player button, closes on any tap elsewhere
@@ -165,18 +166,18 @@ function setPaused(p) {
   if (state.mode !== 'running') return;
   state.paused = p; hud.screens.pause.classList.toggle('hidden', !p);
   if (p) { for (const k of ['packs', 'score', 'lives']) $(`ps-${k}`).textContent = $(`hud-${k}`).textContent; }   // this run so far
-  if (p) sound.stopMusic(); else { sound.startMusic(); clock.getDelta(); }
+  sound.pause(p); if (!p) clock.getDelta();   // paused: the music goes soft and muffled
 }
 $('btn-pause').addEventListener('click', () => { sound.tap(); setPaused(true); });
 $('btn-resume').addEventListener('click', () => { sound.tap(); setPaused(false); });
-$('btn-pause-home').addEventListener('click', () => { sound.tap(); state.paused = false; hud.screens.pause.classList.add('hidden'); sound.stopMusic(); showLobby(); });
+$('btn-pause-home').addEventListener('click', () => { sound.tap(); state.paused = false; hud.screens.pause.classList.add('hidden'); sound.pause(false); sound.whoosh(); showLobby(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && state.mode === 'running') setPaused(true); });
 
 function pop(el) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
 $('btn-logo').addEventListener('click', () => { pop($('btn-logo')); sound.tap(); });
 $('btn-tagline').addEventListener('click', () => { pop($('btn-tagline')); sound.tap(); });
 $('btn-back-cover').addEventListener('click', showLobby);
-$('btn-home').addEventListener('click', () => { sound.tap(); sound.stopMusic(); showLobby(); });
+$('btn-home').addEventListener('click', () => { sound.tap(); sound.whoosh(); showLobby(); });
 
 // Registration is a mode of the cover poster (the form layers replace the
 // heroes and START). Gender and the two consents are set by tapping.
@@ -186,6 +187,7 @@ function showRegister() {
   hud.screens.cover.classList.remove('leaving');
   hud.screens.cover.classList.add('reg');
   hud.show('cover');
+  sound.whoosh(); sound.music('menu');
 }
 const regChoice = { gender: null };
 for (const b of document.querySelectorAll('.reg .gender')) {
@@ -218,6 +220,7 @@ const CONSENT_TEXT = {
 };
 function showConsent(kind) {
   const c = CONSENT_TEXT[kind]; if (!c) return;
+  sound.whoosh();
   $('cv-title').textContent = c.title;
   const body = $('cv-body'); body.textContent = '';
   c.sections.forEach(([h, t], i) => {
@@ -379,7 +382,7 @@ function htLayout() {
   clearTimeout(htTimer);
   if (htAuto && !last) htTimer = setTimeout(() => htGo(htI + 1), HT_DUR);
 }
-function htGo(i) { htI = Math.max(0, Math.min(htSlides.length - 1, i)); htLayout(); }
+function htGo(i) { const n = Math.max(0, Math.min(htSlides.length - 1, i)); if (n !== htI) sound.swish(); htI = n; htLayout(); }
 function renderHowto() {
   const t = htT();
   $('ht-title').textContent = HOWTO.en.title;   // title and buttons stay in English; only the instructions change language
@@ -396,6 +399,7 @@ function renderHowto() {
 function showHowto(then) {
   howtoThen = then; htI = 0; htAuto = true; howtoLang = 'en'; renderHowto();   // always opens in English
   $('screen-howto').classList.remove('hidden'); htLayout();
+  sound.whoosh(); if (then !== 'pause') sound.music('soft');   // from pause, the run music stays muffled underneath
 }
 function closeHowto() {
   clearTimeout(htTimer); $('screen-howto').classList.add('hidden');
@@ -403,6 +407,7 @@ function closeHowto() {
   try { sessionStorage.setItem('diva.howto', '1'); } catch { /* private mode */ }
   if (howtoThen === 'run') startRun();
   else if (howtoThen === 'pause') hud.screens.pause.classList.remove('hidden');
+  else { sound.whoosh(); sound.music('menu'); }
 }
 for (const b of document.querySelectorAll('#screen-howto .ht-lang [data-lang]')) b.addEventListener('click', () => {
   howtoLang = b.dataset.lang;
@@ -445,6 +450,7 @@ function startRun() {
     setTimeout(() => { cover.classList.remove('leaving', 'reg'); cover.classList.add('hidden'); }, 320);
   }
   sound.unlock();
+  sound.whoosh(); sound.music(null);   // quiet for 3, 2, 1 … the run music starts on GO!
   state.mode = 'countdown';   // 3, 2, 1, GO! then the run starts (see runCountdown)
   state.speed = SPEED.start;
   state.distance = 0;
@@ -488,6 +494,11 @@ async function endRun() {
   hideHint();
   sound.stopMusic();
   sound.gameOver();
+  const jingle = (r) => setTimeout(() => {   // the result card's own tune, then soft music under it
+    if (state.mode !== 'over') return;
+    if (r.newBest || r.gift) sound.win(); else sound.thanks();
+    setTimeout(() => { if (state.mode === 'over') sound.music('soft'); }, 1800);
+  }, 700);
   const score = Math.floor(state.score);
   const distance = state.distance;
   const duration = (performance.now() - state.runStart) / 1000;
@@ -498,16 +509,17 @@ async function endRun() {
   const preview = (location.hash.match(/result=(winner|best|thanks)/) || [])[1];
   if (preview) {
     const gifts = [{ from: 1, to: 1 }, { from: 2, to: 3 }, { from: 4, to: 10 }];
-    hud.result(preview === 'winner' ? { best: Math.max(score, prevBest), rank: 2, gift: 'Diva Fresh Hamper', gifts, newBest }
-      : { best: Math.max(score, prevBest), rank: preview === 'best' ? 14 : 27, gifts, newBest: preview === 'best' });
+    const r = preview === 'winner' ? { best: Math.max(score, prevBest), rank: 2, gift: 'Diva Fresh Hamper', gifts, newBest }
+      : { best: Math.max(score, prevBest), rank: preview === 'best' ? 14 : 27, gifts, newBest: preview === 'best' };
+    hud.result(r); jingle(r);
     return;
   }
   try {
     const r = await api.submitScore(score, distance, duration);
     if (me) me.best = Math.max(me.best || 0, r.best);
-    hud.result({ best: r.best, rank: r.rank, gift: r.gift, gifts: r.gifts || [], top: r.top, myName: me?.name, newBest });
+    hud.result({ best: r.best, rank: r.rank, gift: r.gift, gifts: r.gifts || [], top: r.top, myName: me?.name, newBest }); jingle({ newBest, gift: r.gift });
   } catch (err) {
-    hud.result({ best: Math.max(prevBest, score), rank: null, top: [], newBest });
+    hud.result({ best: Math.max(prevBest, score), rank: null, top: [], newBest }); jingle({ newBest });
     $('final-rank').textContent = err.status === 401 ? 'Session expired. Sign in again to save scores.' : 'Could not save this run: ' + err.message;
   }
 }
@@ -536,7 +548,9 @@ try {
   scene.add(cloudField.group);
   world = new World(scene, assets);
   // (her shoes have an upturned toe: her contact points are traced along her own soles)
-  for (const g of ['male', 'female']) { const r = assets.runners[g]; runners[g] = new Player(scene, r.model, r.clean, r.outfit, RUN_CLIP_SETS[g], { soleFromMesh: g === 'female' }); runners[g].group.visible = false; }
+  for (const g of ['male', 'female']) { const r = assets.runners[g]; runners[g] = new Player(scene, r.model, r.clean, r.outfit, RUN_CLIP_SETS[g], { soleFromMesh: g === 'female' }); runners[g].group.visible = false;
+    runners[g].onStep = (side) => { if ((state.mode === 'running' && !state.paused) || state.mode === 'countdown') sound.footstep(side); };   // footsteps in time with the feet
+    runners[g].onLand = () => { if (state.mode === 'running') sound.land(); }; }
   player = runners[DEFAULT_GENDER];
   spawner = new Spawner(scene, assets.packs, assets.stains, assets.roadProps, world);
   hud.layoutCover(assets.cover.meta, assets.cover.images);
@@ -592,7 +606,7 @@ function frame() {
   }
   // flower-bubble boost speeds the run up for a few seconds; a banana slip slows it
   state.boostT = Math.max(0, state.boostT - dt); state.slipT = Math.max(0, state.slipT - dt);
-  const speedMul = state.mode === 'running' ? (state.boostT > 0 ? 1.45 : 1) * (state.slipT > 0 ? 0.55 : 1) : 1;
+  const speedMul = state.mode === 'running' ? (state.slipT > 0 ? 0.55 : 1) : 1;
   state.speedMul = (state.speedMul ?? 1) + (speedMul - (state.speedMul ?? 1)) * Math.min(1, dt * 4);
   const step = state.speed * state.speedMul * dt;
 
@@ -611,14 +625,15 @@ function frame() {
       const wasDirty = player.grime > 0 || player.dull > 0;
       player.clean(0.1 * ev.pickups); state.packs += ev.pickups;
       const spotless = wasDirty && player.grime <= 0 && player.dull <= 0;
-      if (spotless) hud.celebrate(line('spotless'));
+      if (spotless) { hud.celebrate(line('spotless')); sound.sparkle(); }
       else hud.flash(line('pack'), 750, 'pack', `+${ev.pickups * SCORE_PICKUP}`);
     }
-    if (ev.bonus) { state.score += 50 * ev.bonus; player.freshShirt(); state.boostT = 4; state.slipT = 0; hud.flash('Speed Up!', 1100, 'bonus', '+50  Diva Clean'); sound.pickup(); sound.pickup(); }
-    if (ev.slip) { state.slipT = 2.5; state.boostT = 0; player.flinch(); hud.flash(line('slip'), 900, 'slip', 'Slowing down'); sound.hit(); }
-    if (ev.dust) { sound.lane(1); if (player.dust()) { loseShirt(); return; } hud.flash(line('dust'), 900, 'dust', 'Grab Diva to clean up'); }
+    // flower bubble: +50 and a fresh shirt (no speed boost: at boosted speed the jumps could not be made)
+    if (ev.bonus) { state.score += 50 * ev.bonus; player.freshShirt(); state.slipT = 0; hud.flash('Fresh & Clean!', 1100, 'bonus', '+50  Diva Clean'); sound.bubble(); sound.sparkle(); }
+    if (ev.slip) { state.slipT = 2.5; state.boostT = 0; player.flinch(); hud.flash(line('slip'), 900, 'slip', 'Slowing down'); sound.slip(); }
+    if (ev.dust) { sound.puff(); sound.horn(); if (player.dust()) { loseShirt(); return; } hud.flash(line('dust'), 900, 'dust', 'Grab Diva to clean up'); }
     if (ev.bus) {   // running into the bus ends the run
-      sound.hit(); player.flinch(); player.stain(); hud.flash('Bus!', 1400, 'bus', 'Run over');
+      sound.horn(); sound.hit(); player.flinch(); player.stain(); hud.flash('Bus!', 1400, 'bus', 'Run over');
       state.lives = 0; hud.update(state); endRun(); return;
     }
     sound.setIntensity((state.speed - SPEED.start) / (SPEED.max - SPEED.start));

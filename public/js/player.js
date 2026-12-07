@@ -618,6 +618,23 @@ export class Player {
     this.body.position.y = lift * run;
   }
 
+  /**
+   * Footstep events (onStep(side)): each moment a foot meets the road in the run loop,
+   * found once from the clip's flight curve (the body drops back to the road).
+   */
+  _steps(t0, t1, air) {
+    if (!this.onStep || air > 0 || t1 <= t0) return;
+    if (!this._strikes) {
+      const f = this.clip?.flight;
+      const st = []; let armed = false;   // armed in flight (body high), fired as it lands
+      if (f) for (let j = 0; j < f.length * 2; j++) { const v = f[j % f.length];
+        if (v > 0.05) armed = true; else if (armed && v < 0.012) { armed = false; if (j >= f.length || !st.length) st.push(j % f.length / f.length); } }
+      this._strikes = f ? [...new Set(st)].sort((x, y) => x - y) : [0, 0.5];
+    }
+    const L = Math.PI * 2, a = t0 / L, b = t1 / L;
+    this._strikes.forEach((s, k) => { if (Math.floor(b - s) > Math.floor(a - s)) this.onStep(k % 2 ? 1 : -1); });
+  }
+
   update(dt, speed) {
     // Lane change: a critically damped glide (eases out and in) instead of a
     // constant-speed slide; capped so it never lags behind the old feel.
@@ -633,7 +650,7 @@ export class Player {
     if (this.jumpT >= 0) {
       this.jumpT += dt;
       const t = this.jumpT / JUMP.duration;
-      if (t >= 1) { this.jumpT = -1; this.height = 0; }
+      if (t >= 1) { this.jumpT = -1; this.height = 0; this.onLand?.(); }
       else { this.height = JUMP.height * 4 * t * (1 - t); air = Math.sin(Math.PI * t); }
     }
     let hit = 0;
@@ -655,7 +672,9 @@ export class Player {
     const T = this.natT;
     this._nz = { rate: n(T, 0.83, 1.71, 2.9), arm: n(T + 7, 0.61, 1.37, 2.23), twist: n(T + 13, 0.47, 1.13, 1.97), head: n(T + 21, 0.39, 0.91, 1.6) };
     this._lean = THREE.MathUtils.clamp((speed - 20) / 25, 0, 1);   // leans in a touch as he speeds up
+    const prevRun = this.runTime;
     this.runTime += dt * this.strideRate * (exact ? 1 : 1 + 0.035 * this._nz.rate);   // an exact clip keeps its own even timing
+    this._steps(prevRun, this.runTime, air);
 
     if (this.bones) {
       this._pose(this.runTime, air, hit);
