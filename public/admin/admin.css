@@ -64,14 +64,15 @@ input:focus { outline:0; border-color:var(--sky); background:#fff; box-shadow:0 
 /* ---- sign-in: the game's cover road behind a floating card ---- */
 body.signed-out { background:linear-gradient(rgba(13,58,143,.25), rgba(13,58,143,.55)), url(../assets/ui/cover-bg.webp) center top / cover no-repeat fixed #6fb6ef; }
 body.signed-out .top { display:none; }
-.card.narrow { max-width:400px; margin:6vh auto 0; padding:26px 26px 28px; text-align:center; overflow:visible; box-shadow:0 0 0 1px var(--line), 0 20px 50px rgba(5,30,80,.45); }
-.card.narrow .login-logo { width:210px; max-width:70%; height:auto; display:block; margin:-96px auto 6px; filter:drop-shadow(0 8px 10px rgba(0,0,0,.35)); }
-.card.narrow h1 { font-size:28px; margin-bottom:2px; }
+.card.narrow { max-width:400px; margin:0 auto; padding:30px 28px 26px; text-align:center; overflow:visible; box-shadow:0 0 0 1px var(--line), 0 20px 50px rgba(5,30,80,.45); }
+.card.narrow .login-logo { width:180px; max-width:62%; height:auto; display:block; margin:0 auto 16px; filter:drop-shadow(0 5px 6px rgba(11,42,91,.25)); }
+.card.narrow h1 { font-size:28px; margin-bottom:4px; }
 .card.narrow .muted { margin:0 0 18px; }
 .card.narrow form { text-align:left; }
 .card.narrow .btn { width:100%; padding:13px 22px 14px; font-size:19px; margin-top:4px; }
-.card.narrow .hcb { display:block; height:34px; width:auto; margin:20px auto 0; filter:brightness(.9); }
-main:has(#login:not(.hidden)) { padding-top:110px; }
+.card.narrow .hcb { display:block; height:44px; width:auto; margin:22px auto 0; }
+body.signed-out main { min-height:100vh; display:grid; align-items:center; padding-top:24px; padding-bottom:24px; }
+body.signed-out #login { width:100%; }
 
 /* ---- stat tiles ---- */
 .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px,1fr)); gap:14px; margin-bottom:24px; }
