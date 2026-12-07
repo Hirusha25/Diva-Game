@@ -76,6 +76,21 @@ const J2 = new Uint16Array(nV * 4), W2 = new Float32Array(nV * 4);
     const top = [...acc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4); const s = top.reduce((a, [, x]) => a + x, 0) || 1;
     top.forEach(([b, x], k) => { J2[i * 4 + k] = b; W2[i * 4 + k] = x / s; }); } }
 
+// shoes follow the foot: Meshy weighted much of each shoe to the shin, so the shoe did not tip with
+// the ankle (it hovered when the foot rolled). Below the ankle the weight moves to the foot bone,
+// blended over a few centimetres so the sock bends smoothly.
+for (const sd of ['L', 'R']) { const fi = nameIdx['foot_' + sd], si = nameIdx['shin_' + sd], ay = J['foot_' + sd][1], fx = J['foot_' + sd][0]; let moved = 0;
+  for (let i = 0; i < nV; i++) { const y = pos[i * 3 + 1], x = pos[i * 3];
+    if (y > ay + 0.035 || Math.abs(x - fx) > 0.14) continue;
+    let best = 0, bj = -1; for (let k = 0; k < 4; k++) if (W2[i * 4 + k] > best) { best = W2[i * 4 + k]; bj = J2[i * 4 + k]; }
+    if (bj !== fi && bj !== si) continue;
+    const u = Math.min(1, Math.max(0, (ay + 0.035 - y) / 0.07)), t = u * u * (3 - 2 * u);   // 0 above the ankle … 1 below it
+    const acc = new Map(); for (let k = 0; k < 4; k++) { const w = W2[i * 4 + k]; if (w > 0) acc.set(J2[i * 4 + k], (acc.get(J2[i * 4 + k]) || 0) + w * (1 - t)); }
+    acc.set(fi, (acc.get(fi) || 0) + t);
+    const top = [...acc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4); const sum = top.reduce((a, [, w]) => a + w, 0) || 1;
+    for (let k = 0; k < 4; k++) { J2[i * 4 + k] = top[k] ? top[k][0] : 0; W2[i * 4 + k] = top[k] ? top[k][1] / sum : 0; } moved++; }
+  console.log('shoe weights to foot_' + sd + ':', moved, 'vertices'); }
+
 // ------------------------------------------------- reshape her to the boy's build
 // (MATCH=1 to apply) Same skeleton proportions as the boy (leg and arm lengths,
 // hip and shoulder heights), his torso width/depth at each height, his limb

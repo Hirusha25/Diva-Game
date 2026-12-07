@@ -13,4 +13,4 @@ if ($player === null) json_fail('Player not found', 404);
 Db::exec('UPDATE players SET last_seen_at = ? WHERE id = ?', [now(), $player['id']]);
 $token = Auth::issueToken((int) $player['id']);
 $best = (int) (Db::row('SELECT MAX(score) AS b FROM scores WHERE player_id = ?', [$player['id']])['b'] ?? 0);
-json_out(['ok' => true, 'token' => $token, 'player' => ['name' => $player['name'], 'phone' => Phone::mask($phone), 'best' => $best]]);
+json_out(['ok' => true, 'token' => $token, 'player' => ['name' => $player['name'], 'phone' => Phone::mask($phone), 'gender' => $player['gender'] ?? null, 'best' => $best]]);

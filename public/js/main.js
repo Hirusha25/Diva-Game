@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { loadAssets } from './assets.js';
 import { createSky, CloudField } from './sky.js';
 import { World } from './world.js';
-import { Player } from './player.js';
+import { Player, RUN_CLIP_SETS } from './player.js';
 import { Controls } from './controls.js';
 import { Hud } from './hud.js';
 import { Spawner } from './spawner.js';
 import { api } from './api.js';
 import { Sound } from './audio.js';
-import { SPEED, LIVES, SCORE_PICKUP, SCORE_PER_METRE, INVULNERABLE_TIME, COLORS, REQUIRE_REGISTRATION } from './config.js';
+import { SPEED, LIVES, SCORE_PICKUP, SCORE_PER_METRE, INVULNERABLE_TIME, COLORS, REQUIRE_REGISTRATION, DEFAULT_GENDER } from './config.js';
 
 const canvas = document.getElementById('game');
 const hud = new Hud();
@@ -80,6 +80,17 @@ const state = {
   runStart: 0,
 };
 let world, player, spawner, cloudField;
+// both runners are built once; the player's gender (picked at sign-up) chooses which one runs
+const runners = {};
+function useRunner(gender) {
+  const next = runners[gender === 'male' ? 'male' : 'female'] || player;
+  if (!next || next === player) return;
+  if (player) player.group.visible = false;
+  player = next; player.reset();
+  // the How to Play cards show the same runner (full literal paths: the single-file build inlines them)
+  const sprite = player === runners.male ? 'assets/ui/runner-run.webp' : 'assets/ui/runner-run-girl.webp';
+  for (const el of document.querySelectorAll('.mv-boy, .ov-runner')) el.style.backgroundImage = `url(${sprite})`;
+}
 let me = null;               // { name, best } once signed in
 let pendingPhone = '';
 let resendTimer = 0;
@@ -266,7 +277,7 @@ $('form-register').addEventListener('submit', async (e) => {
   const btn = $('btn-register'); btn.disabled = true; sound.tap();
   try {
     const r = await api.register(name, phone, { gender: regChoice.gender, consentGame: true, consentMarketing: checked('consent-marketing') });
-    if (r.offline) { me = { name, best: 0 }; return beginRun(); }
+    if (r.offline) { me = { name, gender: regChoice.gender, best: 0 }; return beginRun(); }
     showOtp(r.phone, r.resend_in);
   } catch (err) {
     hud.error('reg-error', err.message);
@@ -282,7 +293,7 @@ $('form-otp').addEventListener('submit', async (e) => {
   hud.busy('btn-verify', true, 'Checking…');
   try {
     const r = await api.verify(pendingPhone, code);
-    me = r.player;
+    me = { gender: regChoice.gender, ...r.player };
     beginRun();
   } catch (err) {
     hud.error('otp-error', err.message);
@@ -419,6 +430,7 @@ $('btn-help').addEventListener('click', () => { sound.tap(); showHowto('cover');
 $('btn-pause-howto').addEventListener('click', () => { sound.tap(); hud.screens.pause.classList.add('hidden'); showHowto('pause'); });
 /** START: show How to play once each time the game is opened */
 function beginRun() {
+  useRunner(me?.gender || DEFAULT_GENDER);   // before How to Play, so its cards show this player's runner
   let seen = false; try { seen = sessionStorage.getItem('diva.howto') === '1'; } catch { /* private mode */ }
   if (seen) startRun(); else showHowto('run');
 }
@@ -438,6 +450,7 @@ function startRun() {
   state.lives = LIVES;
   state.packs = 0; state.paused = false; state.boostT = 0; state.slipT = 0;
   state.invulnerable = 0;
+  useRunner(me?.gender || DEFAULT_GENDER);
   player.reset();
   spawner.reset();
   spawner.start();
@@ -520,17 +533,20 @@ try {
   cloudField = new CloudField(assets.clouds);
   scene.add(cloudField.group);
   world = new World(scene, assets);
-  player = new Player(scene, assets.runner, assets.runnerClean, assets.runnerOutfit);
+  // (her shoes have an upturned toe: her contact points are traced along her own soles)
+  for (const g of ['male', 'female']) { const r = assets.runners[g]; runners[g] = new Player(scene, r.model, r.clean, r.outfit, RUN_CLIP_SETS[g], { soleFromMesh: g === 'female' }); runners[g].group.visible = false; }
+  player = runners[DEFAULT_GENDER];
   spawner = new Spawner(scene, assets.packs, assets.stains, assets.roadProps, world);
   hud.layoutCover(assets.cover.meta, assets.cover.images);
   hud.setProgress(0.95, REQUIRE_REGISTRATION ? 'Signing in…' : 'Ready');
   hud.setProgress(0.93, 'Getting the road ready…');
-  await warmUp();
+  await warmUp();   // compiles every shader up front, both runners included (warmUp shows hidden objects)
   me = REQUIRE_REGISTRATION ? await api.me() : null;
+  player = null; useRunner(me?.gender || DEFAULT_GENDER);
   hud.setProgress(1, 'Ready');
   showLobby();
   window.__gameReady = true;       // hook for automated screenshots
-  window.__game = { flash: (...a) => hud.flash(...a), state, startRun, endRun, player, spawner, world, camera, showLobby, showRegister, api, sound };
+  window.__game = { flash: (...a) => hud.flash(...a), state, startRun, endRun, get player() { return player; }, runners, useRunner, spawner, world, camera, showLobby, showRegister, api, sound };
 } catch (err) {
   hud.setProgress(1, 'Failed to load: ' + err.message);
   console.error(err);

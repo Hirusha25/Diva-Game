@@ -9,8 +9,6 @@ import { readFile, writeFile, mkdir, cp } from 'node:fs/promises';
 import path from 'node:path';
 
 const out = process.argv[2] || 'dist';
-// which runner the game uses (public/js/config.js RUNNER_MODEL): only its files are embedded
-const GIRL = /RUNNER_MODEL\s*=\s*'runner-girl'/.test(await readFile('public/js/config.js', 'utf8'));
 await mkdir(out, { recursive: true });
 
 const result = await build({
@@ -30,7 +28,7 @@ const html = await readFile('public/index.html', 'utf8');
 let body = html.slice(html.indexOf('<body>') + 6, html.indexOf('<script type="module" src="js/main.js">'));
 
 const inline = process.argv.includes('--inline-assets') || process.argv.includes('--inline-models');
-let inlineScript = '';
+let inlineScript = '', imagesScript = ''; const imgVars = [];
 if (inline) {
   // Textures become data: URIs (loaded through <img>, which strict CSPs allow);
   // the model and JSON are handed to the loader in memory via window.__DIVA_INLINE.
@@ -40,22 +38,35 @@ if (inline) {
     'assets/textures/bush-1.webp', 'assets/textures/bush-2.webp', 'assets/textures/bush-3.webp', 'assets/textures/bush-4.webp', 'assets/textures/bus-stand.webp', 'assets/textures/bush-long.webp', 'assets/textures/bush-long-2.webp', 'assets/textures/bush-long-3.webp', 'assets/textures/bush-long-4.webp', 'assets/textures/bunch-1.webp', 'assets/textures/bunch-2.webp', 'assets/textures/bunch-3.webp', 'assets/textures/long-L1.webp', 'assets/textures/long-L2.webp', 'assets/textures/bunch-L1.webp', 'assets/textures/bunch-L2.webp', 'assets/textures/bunch-L3.webp',
     'assets/textures/card-leaf-1.webp', 'assets/textures/card-leaf-2.webp', 'assets/textures/card-leaf-3.webp', 'assets/textures/card-flower-white.webp', 'assets/textures/card-flower-pink.webp',
     'assets/ui/cover-bg.webp', 'assets/ui/glow.webp', 'assets/ui/hcb.webp', 'assets/ui/logo.webp', 'assets/ui/tagline.webp', 'assets/ui/heroes.webp', 'assets/ui/ribbon.webp', 'assets/ui/start.webp',
-    'assets/textures/packs/pack-gardenia.webp', 'assets/textures/packs/pack-jasmine.webp', 'assets/textures/packs/pack-lotus.webp', 'assets/textures/packs/pack-rose.webp', 'assets/textures/packs/pack-sepalika.webp', ...(GIRL ? ['assets/textures/runner-girl-clean.webp', 'assets/textures/runner-girl-outfit.webp'] : ['assets/textures/runner-clean.webp', 'assets/textures/runner-outfit.webp']), 'assets/textures/props2/banana.webp',
-    'assets/textures/props2/bus.webp', 'assets/textures/props2/smoke.webp', 'assets/ui/flower-bubble.webp', 'assets/ui/shirt-clean.webp', 'assets/ui/shirt-dirty.webp', 'assets/ui/runner-run.webp', 'assets/ui/grass.webp', 'assets/ui/winner.webp', 'assets/ui/thanks.webp',
+    'assets/textures/packs/pack-gardenia.webp', 'assets/textures/packs/pack-jasmine.webp', 'assets/textures/packs/pack-lotus.webp', 'assets/textures/packs/pack-rose.webp', 'assets/textures/packs/pack-sepalika.webp', 'assets/textures/runner-girl-clean.webp', 'assets/textures/runner-girl-outfit.webp', 'assets/textures/runner-clean.webp', 'assets/textures/runner-outfit.webp', 'assets/textures/props2/banana.webp',
+    'assets/textures/props2/bus.webp', 'assets/textures/props2/smoke.webp', 'assets/ui/flower-bubble.webp', 'assets/ui/shirt-clean.webp', 'assets/ui/shirt-dirty.webp', 'assets/ui/runner-run.webp', 'assets/ui/runner-run-girl.webp', 'assets/ui/grass.webp', 'assets/ui/winner.webp', 'assets/ui/thanks.webp',
     'assets/textures/stains/mud-1.webp', 'assets/textures/stains/mud-2.webp', 'assets/textures/stains/sand-1.webp',
     'assets/textures/busstop/poster.webp', 'assets/textures/busstop/sign.webp', 'assets/textures/busstop/roof.webp',
     'assets/ui/reg/panel.webp', 'assets/ui/reg/header.webp', 'assets/ui/reg/fieldName.webp', 'assets/ui/reg/fieldPhone.webp', 'assets/ui/reg/divider.webp', 'assets/ui/reg/male.webp', 'assets/ui/reg/female.webp', 'assets/ui/reg/card.webp', 'assets/ui/reg/banner.webp', 'assets/ui/reg/cardPlain.webp', 'assets/ui/reg/button.webp', 'assets/ui/reg/tick.webp', 'assets/ui/reg/submit.webp',
     'assets/textures/cloud-1.webp', 'assets/textures/cloud-2.webp', 'assets/textures/cloud-3.webp', 'assets/textures/cloud-4.webp',
   ];
+  // Each image is stored once (window.__DIVA_IMG): the script refers to it by path, and the
+  // page's <img> tags / backgrounds are filled in from it on load, so nothing is embedded twice.
+  const images = {};
   for (const f of textures) {
     const buf = await readFile('public/' + f);
     const uri = `data:image/webp;base64,${buf.toString('base64')}`;
-    js = js.replaceAll(f, uri);
-    body = body.replaceAll(f, uri);
+    images[f] = uri;
+    const key = `__DIVA_IMG[@@IMG${textures.indexOf(f)}@@]`;   // placeholder: swapped for the quoted path after the loop
+    js = js.replaceAll(`"${f}"`, key).replaceAll(`'${f}'`, key);
+    if (js.includes(f)) js = js.replaceAll(f, uri);   // any other use (e.g. inside a template string)
+    body = body.replaceAll(`src="${f}"`, `data-isrc="@@IMG${textures.indexOf(f)}@@"`).replace(new RegExp(`url\\(${f.replace(/[.]/g, '\\.')}\\)`, 'g'), `var(--img-${Object.keys(images).length})`);
+    if (body.includes('var(--img-' + Object.keys(images).length + ')')) imgVars.push([Object.keys(images).length, f]);
+    if (body.includes(f)) body = body.replaceAll(f, uri);
   }
+  js = js.replace(/@@IMG(\d+)@@/g, (_, i) => JSON.stringify(textures[+i]));
+  body = body.replace(/@@IMG(\d+)@@/g, (_, i) => textures[+i]);
+  imagesScript = `<script>window.__DIVA_IMG = ${JSON.stringify(images)};\nfor (const el of document.querySelectorAll('[data-isrc]')) el.src = __DIVA_IMG[el.dataset.isrc];\n${imgVars.map(([n, f]) => `document.documentElement.style.setProperty('--img-${n}', 'url(' + __DIVA_IMG[${JSON.stringify(f)}] + ')');`).join('\n')}</script>\n`;
   const data = {
     models: {
-      [GIRL ? 'assets/models/runner-girl.glb' : 'assets/models/runner.glb']: (await readFile(GIRL ? 'public/assets/models/runner-girl.glb' : 'public/assets/models/runner.glb')).toString('base64'),   // only the runner in use
+      // both runners: the gender chosen at sign-up picks one
+      'assets/models/runner.glb': (await readFile('public/assets/models/runner.glb')).toString('base64'),
+      'assets/models/runner-girl.glb': (await readFile('public/assets/models/runner-girl.glb')).toString('base64'),
     },
     json: {
       'assets/textures/trees.json': JSON.parse(await readFile('public/assets/textures/trees.json', 'utf8')),
@@ -77,7 +88,7 @@ ${css}
 html, body { height: 100%; }
 </style>
 ${body}
-${inlineScript}<script type="module">
+${imagesScript}${inlineScript}<script type="module">
 ${js}
 </script>
 `;

@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { RUNNER_MODEL } from './config.js';
 
 /**
  * Loads every runtime asset with one progress callback.
@@ -47,14 +46,15 @@ export async function loadAssets(onProgress = () => {}) {
     ? Promise.resolve(inline.json[url])
     : fetch(url).then((r) => r.json());
 
-  const runnerGltf = await loadGltf(RUNNER_MODEL === 'runner-girl' ? 'assets/models/runner-girl.glb' : 'assets/models/runner.glb');
+  // both runners: the player's gender (chosen at sign-up) picks one
+  const [boyGltf, girlGltf] = await Promise.all([loadGltf('assets/models/runner.glb'), loadGltf('assets/models/runner-girl.glb')]);
   // Diva pack collectibles (scripts/build-packs.mjs) and the runner's clean-shirt map
   const packMeta = await loadJson('assets/textures/packs/packs.json');
   const packUrls = { 'pack-gardenia': 'assets/textures/packs/pack-gardenia.webp', 'pack-jasmine': 'assets/textures/packs/pack-jasmine.webp',
     'pack-lotus': 'assets/textures/packs/pack-lotus.webp', 'pack-rose': 'assets/textures/packs/pack-rose.webp', 'pack-sepalika': 'assets/textures/packs/pack-sepalika.webp' };
   const packs = await Promise.all(Object.entries(packUrls).map(async ([name, url]) => ({ name, map: await loadTex(url), aspect: packMeta[name].aspect })));
-  const runnerClean = await loadTex(RUNNER_MODEL === 'runner-girl' ? 'assets/textures/runner-girl-clean.webp' : 'assets/textures/runner-clean.webp');
-  const runnerOutfit = await loadTex(RUNNER_MODEL === 'runner-girl' ? 'assets/textures/runner-girl-outfit.webp' : 'assets/textures/runner-outfit.webp', { srgb: false });
+  const [boyClean, boyOutfit, girlClean, girlOutfit] = await Promise.all([loadTex('assets/textures/runner-clean.webp'), loadTex('assets/textures/runner-outfit.webp', { srgb: false }),
+    loadTex('assets/textures/runner-girl-clean.webp'), loadTex('assets/textures/runner-girl-outfit.webp', { srgb: false })]);
   const [busMap, smokeMap, bonusMap, bananaMap] = await Promise.all([loadTex('assets/textures/props2/bus.webp'), loadTex('assets/textures/props2/smoke.webp'), loadTex('assets/ui/flower-bubble.webp'), loadTex('assets/textures/props2/banana.webp')]);
   const stainMeta = await loadJson('assets/textures/stains/stains.json');
   const stainUrls = { 'mud-1': ['assets/textures/stains/mud-1.webp', 2.4, 3.2], 'mud-2': ['assets/textures/stains/mud-2.webp', 2.3, 3.0], 'sand-1': ['assets/textures/stains/sand-1.webp', 2.3, 2.9] };   // width and length on the road, metres
@@ -159,13 +159,11 @@ export async function loadAssets(onProgress = () => {}) {
 
   return {
     busStand,
-    runner: runnerGltf.scene,
+    runners: { male: { model: boyGltf.scene, clean: boyClean, outfit: boyOutfit }, female: { model: girlGltf.scene, clean: girlClean, outfit: girlOutfit } },
     busStopArt: { poster: bsPoster, sign: bsSign, roof: bsRoof },
     packs,
     stains,
     roadProps: { bus: busMap, smoke: smokeMap, bonus: bonusMap, banana: bananaMap },
-    runnerClean,
-    runnerOutfit,
     bushLong,
     bushLongs,
     bunches,

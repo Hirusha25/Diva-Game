@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { LANE_WIDTH, LANE_COUNT, LANE_SWITCH_SPEED, JUMP } from './config.js';
 import { Sparkles, glowTexture, additive } from './fx.js';
-import { RUNNER_MODEL } from './config.js';
 import * as BOY_CLIP from './runclip.js';        // the approved run baked onto the boy's rig
 import * as GIRL_CLIP from './runclip-girl.js';  // the same run baked onto the girl's rig (scripts/mocap/bake-glb.cjs)
-const { RUN_CLIP, RUN_CLIPS } = RUNNER_MODEL === 'runner-girl' ? GIRL_CLIP : BOY_CLIP;
+export const RUN_CLIP_SETS = { male: BOY_CLIP, female: GIRL_CLIP };
 
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _Z = new THREE.Vector3(0, 0, 1), _Y = new THREE.Vector3(0, 1, 0), _X = new THREE.Vector3(1, 0, 0);
 
@@ -64,7 +63,9 @@ function stanceWeight(ph) {
  *  on a forearm/shin, it bends the elbow forward / the knee backward.
  */
 export class Player {
-  constructor(scene, model = null, cleanMap = null, outfitMap = null) {
+  constructor(scene, model = null, cleanMap = null, outfitMap = null, clips = BOY_CLIP, { soleFromMesh = false } = {}) {
+    this.soleFromMesh = soleFromMesh;
+    this.clip = clips.RUN_CLIP; this.clips = clips.RUN_CLIPS;   // the run baked onto this model's rig
     this.group = new THREE.Group();
     scene.add(this.group);
 
@@ -102,6 +103,29 @@ export class Player {
     this.group.add(shadow);
   }
 
+  /** Contact points along the sole of each shoe, from the mesh: the lowest shoe point every 2 cm from heel
+   *  to toe, in the foot bone's space (a shoe with an upturned toe then still meets the road properly). */
+  _solePoints(model) {
+    let mesh = null; model.traverse((o) => { if (o.isSkinnedMesh && !mesh) mesh = o; });
+    if (!mesh) return;
+    const P = mesh.geometry.attributes.position, SI = mesh.geometry.attributes.skinIndex, SW = mesh.geometry.attributes.skinWeight, bones = mesh.skeleton.bones;
+    // a vertex in the foot bone's own space = bone inverse × bind matrix × stored position (as the skinning does;
+    // the stored positions can be quantised, so they are not model coordinates)
+    this.footPts = ['L', 'R'].map((sd, side) => {
+      const bone = this.bones['foot_' + sd], fi = bones.indexOf(bone), M = mesh.skeleton.boneInverses[fi].clone().multiply(mesh.bindMatrix), bins = new Map(), v = new THREE.Vector3();
+      for (let i = 0; i < P.count; i++) {
+        let best = 0, bj = -1; for (let c = 0; c < 4; c++) { const w = SW.getComponent(i, c); if (w > best) { best = w; bj = SI.getComponent(i, c); } }
+        if (bj !== fi || best < 0.95) continue;
+        v.fromBufferAttribute(P, i).applyMatrix4(M);
+        if (v.y > -0.06) continue;                                      // the bottom of the shoe only
+        const k = Math.round(v.z / 0.02);
+        if (!bins.has(k) || v.y < bins.get(k).y) bins.set(k, v.clone());
+      }
+      const pts = [...bins.values()].map((p) => p.setY(p.y + 0.01));   // same convention as the default points (just above the sole)
+      return [bone, pts.length >= 2 ? pts : this.footPts[side][1]];
+    });
+  }
+
   _rigged(model) {
     const holder = new THREE.Group();          // lean / bob applied here
     const turn = new THREE.Group();            // faces the run direction (-z): we see his back
@@ -128,6 +152,7 @@ export class Player {
     const soleDrop = -(ankleY + 1) + 0.01;
     const pts = () => [new THREE.Vector3(0, soleDrop, -0.05), new THREE.Vector3(0, soleDrop, 0.2)];
     this.footPts = [[this.bones.foot_L, pts()], [this.bones.foot_R, pts()]];
+    if (this.soleFromMesh) this._solePoints(model);   // contact points traced along this model's own sole
     this._v = new THREE.Vector3();
     // leg geometry for the stance IK (model units; sole of the foot at y = -0.99)
     this.thighV = this.bones.shin_L.position.clone();     // thigh bone vector
@@ -432,8 +457,8 @@ export class Player {
     B.hand_R.rotation.set(run * aR.hand - 0.1 * air, 0, run * aR.handRoll);
 
     this._ground(run);
-    if ((this.runStyle ?? (RUN_CLIP && RUN_CLIP.exact ? 'mocap' : 'cartoon')) === 'cartoon') this._cartoon(phase, air, hit);
-    else if (RUN_CLIP) this._mocap(phase, air, hit);
+    if ((this.runStyle ?? (this.clip && this.clip.exact ? 'mocap' : 'cartoon')) === 'cartoon') this._cartoon(phase, air, hit);
+    else if (this.clip) this._mocap(phase, air, hit);
   }
 
   /**
@@ -486,7 +511,7 @@ export class Player {
    * the hit flinch and blended in by how far into those he is.
    */
   _mocap(phase, air, hit) {
-    const B = this.bones, C = RUN_CLIP, C2 = RUN_CLIPS[1] || C, S = C.samples;
+    const B = this.bones, C = this.clip, C2 = this.clips[1] || C, S = C.samples;
     const u = (((phase / (Math.PI * 2)) % 1) + 1) % 1 * S, i0 = Math.floor(u) % S, i1 = (i0 + 1) % S, t = u - Math.floor(u);
     const w = Math.min(1, Math.max(air, hit * 0.6));   // 0: pure mocap … 1: the procedural jump / flinch pose
     // two real runners, blended by a slow drift, so no two strides are quite alike
@@ -619,9 +644,9 @@ export class Player {
     // A natural cadence: ~3.3 steps/s at the start, ~4 at top speed (a real
     // runner, even sprinting, rarely passes 4.5). The road is fast; he covers
     // it with long strides rather than sewing-machine legs.
-    const exact = RUN_CLIP && RUN_CLIP.exact && (this.runStyle ?? 'mocap') === 'mocap';
+    const exact = this.clip && this.clip.exact && (this.runStyle ?? 'mocap') === 'mocap';
     const rate = exact
-      ? (Math.PI * 2 / RUN_CLIP.stride) * THREE.MathUtils.clamp(1 + (speed - 24) * 0.008, 1, 1.15)   // the clip's own speed (one loop per 0.633 s), up to 15% quicker at top speed
+      ? (Math.PI * 2 / this.clip.stride) * THREE.MathUtils.clamp(1 + (speed - 24) * 0.008, 1, 1.15)   // the clip's own speed (one loop per 0.633 s), up to 15% quicker at top speed
       : THREE.MathUtils.clamp(8.8 + speed * 0.16, 13.4, 15.6);   // ~4.3 steps/s at the start, ~5 at top speed
     this.strideRate += (rate - this.strideRate) * Math.min(1, dt * 3);
     // no two strides alike: slow, smooth drifts in rhythm, arm swing and twist
@@ -634,7 +659,7 @@ export class Player {
 
     if (this.bones) {
       this._pose(this.runTime, air, hit);
-      if (!RUN_CLIP) this._looseArms(dt);   // the motion-captured arms already swing naturally
+      if (!this.clip) this._looseArms(dt);   // the motion-captured arms already swing naturally
       // lean into lane changes, from the sideways velocity, eased
       const leanT = THREE.MathUtils.clamp(-this.vx * 0.022, -0.2, 0.2);
       this.lean += (leanT - this.lean) * Math.min(1, dt * 10);

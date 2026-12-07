@@ -14,6 +14,15 @@ const store = {
   set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
 
+// One-time wipe of sign-ups saved in this browser by earlier builds (the
+// static build keeps name, number and gender here). Bump RESET to wipe again.
+const RESET = '2026-12-07';
+if (store.get('diva.reset') !== RESET) {
+  for (const k of [TOKEN_KEY, NAME_KEY, BEST_KEY, 'diva.profile']) store.set(k, null);
+  store.set('diva.reset', RESET);
+}
+const profile = () => { try { return JSON.parse(store.get('diva.profile') || 'null') || {}; } catch { return {}; } };
+
 async function call(path, { method = 'GET', body, auth = true } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   const token = store.get(TOKEN_KEY);
@@ -37,7 +46,8 @@ export class ApiError extends Error {
 export const api = {
   offline: OFFLINE,
   hasToken: () => !!store.get(TOKEN_KEY),
-  signOut: () => { store.set(TOKEN_KEY, null); store.set(NAME_KEY, null); },
+  /** forget this player on this device: name, number, gender and best score */
+  signOut: () => { for (const k of [TOKEN_KEY, NAME_KEY, BEST_KEY, 'diva.profile']) store.set(k, null); },
 
   /** details: { gender: 'male' | 'female', consentGame: true, consentMarketing: boolean } */
   async register(name, phone, details = {}) {
@@ -53,7 +63,7 @@ export const api = {
   },
 
   async verify(phone, code) {
-    if (OFFLINE) return { ok: true, player: { name: store.get(NAME_KEY) || 'Player', best: +store.get(BEST_KEY) || 0 } };
+    if (OFFLINE) return { ok: true, player: { name: store.get(NAME_KEY) || 'Player', gender: profile().gender || null, best: +store.get(BEST_KEY) || 0 } };
     const r = await call('verify.php', { method: 'POST', body: { phone, code }, auth: false });
     store.set(TOKEN_KEY, r.token);
     store.set(NAME_KEY, r.player.name);
@@ -64,7 +74,7 @@ export const api = {
   async me() {
     if (OFFLINE) {
       const name = store.get(NAME_KEY);
-      return name ? { name, best: +store.get(BEST_KEY) || 0 } : null;
+      return name ? { name, gender: profile().gender || null, best: +store.get(BEST_KEY) || 0 } : null;
     }
     if (!store.get(TOKEN_KEY)) return null;
     try {

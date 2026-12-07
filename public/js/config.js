@@ -18,8 +18,8 @@ export const SPEED = { lobby: 4, start: 24, max: 42, ramp: 0.42 };   // faster s
 export const LANE_SWITCH_SPEED = 15;  // metres/second sideways (keeps up with the higher run speed)
 export const JUMP = { height: 1.5, duration: 0.55 };
 
-/** which runner model the game uses: 'runner' (the boy) or 'runner-girl' */
-export const RUNNER_MODEL = 'runner-girl';
+/** runner shown before anyone has signed up (the gender chosen at sign-up picks the runner after that) */
+export const DEFAULT_GENDER = 'female';
 export const LIVES = 3;
 // Registration (name, contact number, gender, consents) before the first run.
 // With the PHP backend an SMS code follows; the static build signs up locally.
