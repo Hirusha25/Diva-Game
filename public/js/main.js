@@ -63,6 +63,22 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
+// iPhone Safari can leave the page zoomed in (after typing in a field, or a pinch), which crops
+// every screen. Pinch is refused, and once no field is being typed in the zoom is put back to 1.
+{
+  const vpMeta = document.querySelector('meta[name="viewport"]'), vv = window.visualViewport;
+  const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  const unzoom = () => {
+    if (!vpMeta || !vv || vv.scale <= 1.01 || typing()) return;
+    const content = vpMeta.getAttribute('content');
+    vpMeta.setAttribute('content', 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');   // re-reading the tag snaps the scale back
+    requestAnimationFrame(() => { vpMeta.setAttribute('content', content); window.scrollTo(0, 0); });
+  };
+  document.addEventListener('focusout', () => setTimeout(unzoom, 250));
+  vv?.addEventListener('resize', () => setTimeout(unzoom, 250));
+  for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+}
+
 // --------------------------------------------------------------------- state
 const state = {
   mode: 'loading',          // loading | register | otp | lobby | running | over

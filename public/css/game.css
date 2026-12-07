@@ -233,6 +233,9 @@ img.layer { width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
   position: absolute; left: 20.5%; right: 6%; top: 0; bottom: 0; width: auto; margin: 0; padding: 0;
   border: 0; outline: 0; background: transparent; color: #0b2f8a;
   font: 800 1.85cqh/1 "Nunito", "Trebuchet MS", system-ui, sans-serif; letter-spacing: .01em;
+  /* never under 16px: iPhone Safari zooms the whole page in when a smaller field is tapped and
+     leaves it zoomed, which cropped the cover afterwards (the hint text keeps the design's size) */
+  font-size: max(16px, 1.85cqh);
 }
 .reg .field input { -webkit-appearance: none; appearance: none; border-radius: 0; box-shadow: none; }
 /* browser autofill paints its own box and black text over the field art: undo it */
@@ -240,7 +243,7 @@ img.layer { width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
   -webkit-text-fill-color: #0b2f8a; caret-color: #0b2f8a; -webkit-box-shadow: 0 0 0 1000px transparent inset;
   transition: background-color 600000s 0s, color 600000s 0s; background-clip: text;
 }
-.reg .field input::placeholder { color: #8b9097; opacity: 1; font-weight: 700; }
+.reg .field input::placeholder { color: #8b9097; opacity: 1; font-weight: 700; font-size: 1.68cqh; }   /* a touch under the typed size so the phone hint fits its box */
 .reg .field:focus-within { filter: drop-shadow(0 0 .5cqh rgba(255, 214, 0, .9)); }
 
 /* gender: the design's radio circles; the chosen one gets a filled dot and a glow */
