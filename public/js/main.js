@@ -76,6 +76,8 @@ resize();
   };
   document.addEventListener('focusout', () => setTimeout(unzoom, 250));
   vv?.addEventListener('resize', () => setTimeout(unzoom, 250));
+  for (const ev of ['pageshow', 'load']) window.addEventListener(ev, () => setTimeout(unzoom, 300));   // a tab that was already zoomed when it reopened
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(unzoom, 300); });
   for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 }
 
