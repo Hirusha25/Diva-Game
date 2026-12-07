@@ -1,7 +1,9 @@
 /**
  * All game audio, synthesised with the Web Audio API (no audio files).
  *  - music, one theme per screen, crossfaded (music(theme)):
- *      menu: a sunny island groove (marimba tune, rabana-style hand drum, shaker)
+ *      menu: a recorded orchestral theme (assets/audio/menu-theme.mp3): plays in from the top, then
+ *            loops a 16 s section. Until it has loaded (or if it cannot), the sunny island groove
+ *            plays instead (marimba tune, rabana-style hand drum, shaker)
  *      soft: the same tune, gentle (How to Play, results)
  *      run:  the upbeat C-major run loop; tempo follows run speed; muffled while paused
  *  - sfx: tap, whoosh / swish (screen and card changes), footsteps in time with the
@@ -41,6 +43,9 @@ const M_MEL_B = [
   [77, 76, 74, 72, 74, 0, 69, 72],
   [74, 76, 79, 0, 83, 0, 79, 0],
 ];
+// Recorded menu theme, 120 bpm. loopStart/loopEnd sit on bar lines; the file carries a little of the
+// loop's opening after loopEnd, so a decoder that shifts the audio by a few ms still loops cleanly.
+const MENU_TRACK = { url: 'assets/audio/menu-theme.mp3', loopStart: 14.01, loopEnd: 30.01, vol: 0.55 };
 const THEME = { menu: { bpm: 100, vol: 0.5 }, soft: { bpm: 92, vol: 0.36 }, run: { bpm: 112, vol: 0.32 } };
 const MELODY_B = [
   [79, 0, 79, 81, 84, 0, 81, 79],
@@ -88,6 +93,7 @@ export class Sound {
     this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.9;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     this.master.connect(comp).connect(c.destination);
+    this._loadTrack();
     // music → low-pass (closes while paused) → master
     this.musicLP = c.createBiquadFilter(); this.musicLP.type = 'lowpass'; this.musicLP.frequency.value = 18000; this.musicLP.connect(this.master);
     this.musicBus = c.createGain(); this.musicBus.gain.value = 0.0001; this.musicBus.connect(this.musicLP);
@@ -324,12 +330,38 @@ export class Sound {
     this._noise(t, 0.035, { gain: (beat % 2 ? 0.05 : 0.025) * (soft ? 0.6 : 1), type: 'highpass', freq: 6500, dest: B });
   }
 
+  /** Fetch and decode the recorded menu theme; if the menu is already up, switch to it. */
+  _loadTrack() {
+    if (this.trackBuf || this._trackLoading || typeof fetch !== 'function') return;
+    this._trackLoading = true;
+    fetch(MENU_TRACK.url)
+      .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
+      .then((ab) => new Promise((ok, no) => { const p = this.ctx.decodeAudioData(ab, ok, no); if (p && p.then) p.then(ok, no); }))
+      .then((buf) => { this.trackBuf = buf; if (this.theme === 'menu' && this.musicOn) this._startTrack(); })
+      .catch(() => {});   // no file or no decoder: the synthesized menu groove stays
+  }
+
+  _startTrack() {
+    this._stopTrack();
+    const c = this.ctx, src = c.createBufferSource(), g = c.createGain();
+    src.buffer = this.trackBuf; src.loop = true; src.loopStart = MENU_TRACK.loopStart; src.loopEnd = MENU_TRACK.loopEnd;
+    g.gain.value = MENU_TRACK.vol / THEME.menu.vol;   // the bus already carries the theme volume
+    src.connect(g).connect(this.musicBus); src.start();
+    this.trackSrc = src;
+  }
+
+  _stopTrack() {
+    if (!this.trackSrc) return;
+    try { this.trackSrc.stop(); } catch (e) { /* already stopped */ }
+    this.trackSrc.disconnect(); this.trackSrc = null;
+  }
+
   /** Schedules music steps (eighth notes) whose time falls before `until`. */
   scheduleMusic(until) {
     const eighth = () => 60 / (this.theme === 'run' ? this.bpm : THEME[this.theme]?.bpm || 100) / 2;
     while (this.nextNote < until) {
       const t = this.nextNote, s = this.step;
-      if (this.theme !== 'run') { const e = eighth(); this._menuStep(t, s, e, this.theme === 'soft'); this.nextNote += e; this.step++; continue; }
+      if (this.theme !== 'run') { const e = eighth(); if (!this.trackSrc) this._menuStep(t, s, e, this.theme === 'soft'); this.nextNote += e; this.step++; continue; }
       const bar = Math.floor(s / 8) % 4, beat = s % 8, section = Math.floor(s / 32) % 2;
       const chord = CHORDS[bar];
       const e = eighth();
@@ -363,11 +395,12 @@ export class Sound {
     const t = c.currentTime;
     g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001, g.value), t); g.linearRampToValueAtTime(0.0001, t + 0.35);
     const begin = () => {
-      this.theme = theme;
+      this.theme = theme; this._stopTrack();
       if (!theme) { this.musicOn = false; clearInterval(this._timer); this._timer = null; this._wind(0, 500); return; }
       this.musicOn = true; this.step = 0; this.nextNote = c.currentTime + 0.05;
       g.cancelScheduledValues(c.currentTime); g.setValueAtTime(0.0001, c.currentTime); g.linearRampToValueAtTime(this._vol(), c.currentTime + 0.5);
       if (theme === 'run') this._wind(0.12, 700); else this._wind(theme === 'menu' ? 0.22 : 0.12, 420);
+      if (theme === 'menu' && this.trackBuf) this._startTrack();
       if (!this._timer) this._timer = setInterval(() => { this.scheduleMusic(this.ctx.currentTime + 0.15); this._birds(); }, 25);
     };
     if (this.musicOn) this._swap = setTimeout(begin, 380); else begin();
