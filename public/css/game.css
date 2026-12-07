@@ -491,22 +491,57 @@ body:has(#hud:not(.hidden)) .sound-btn { top: calc(env(safe-area-inset-top, 0px)
 .mv-lanes line { stroke: #fff; stroke-width: 1.1; stroke-dasharray: 7 6; stroke-linecap: butt; }
 .ht-slide.on .mv-lanes line { animation: mv-dash .45s linear infinite; }
 @keyframes mv-dash { to { stroke-dashoffset: -13; } }
-.mv-boy { position: absolute; left: 50%; bottom: 2%; height: 54%; aspect-ratio: 240 / 360; transform: translateX(-50%); filter: drop-shadow(0 6px 4px rgba(0,0,0,.3));
+.mv-boy { position: absolute; z-index: 2; left: 50%; bottom: 2%; height: 54%; aspect-ratio: 240 / 360; transform: translateX(-50%); filter: drop-shadow(0 6px 4px rgba(0,0,0,.3));
   background: 0 0 / 2400% 100% no-repeat; }   /* the game's runner: a 24-frame run cycle, one frame shown at a time */
-@keyframes mv-sprite { from { background-position: 0 0; } to { background-position: 100% 0; } }   /* 24 exact frame positions (steps(23, jump-none)) */
-.ht-slide.on .mv-boy { animation: mv-lanes 4s ease-in-out infinite, mv-sprite .5s steps(23, jump-none) infinite; }
-@keyframes mv-lanes { 0%, 14% { left: 50%; translate: 0 0; } 22%, 40% { left: 26%; } 48%, 62% { left: 50%; } 70%, 82% { left: 74%; } 88% { left: 50%; translate: 0 0; } 92% { left: 50%; translate: 0 -22%; } 97%, 100% { left: 50%; translate: 0 0; } }
-.mv-arrow { position: absolute; font: 400 44px/1 "Lilita One", sans-serif; color: var(--diva-logo-red); -webkit-text-stroke: 5px #fff; paint-order: stroke fill; opacity: .3; }
-.mv-arrow.l { left: 6%; top: 52%; } .mv-arrow.r { right: 6%; top: 52%; } .mv-arrow.u { left: 50%; top: 4%; transform: translateX(-50%) rotate(90deg); }
-.ht-slide.on .mv-arrow.l { animation: mv-glow-l 4s infinite; } .ht-slide.on .mv-arrow.r { animation: mv-glow-r 4s infinite; } .ht-slide.on .mv-arrow.u { animation: mv-glow-u 4s infinite; }
-@keyframes mv-glow-l { 0%, 12%, 30%, 100% { opacity: .3; scale: 1; } 18%, 24% { opacity: 1; scale: 1.3; } }
-@keyframes mv-glow-r { 0%, 62%, 80%, 100% { opacity: .3; scale: 1; } 68%, 74% { opacity: 1; scale: 1.3; } }
-@keyframes mv-glow-u { 0%, 84%, 98%, 100% { opacity: .3; scale: 1; } 89%, 94% { opacity: 1; scale: 1.3; } }
-.mv-hand { position: absolute; left: 50%; bottom: 14%; font-size: 40px; line-height: 1; opacity: 0; filter: drop-shadow(0 3px 3px rgba(0,0,0,.35)); }
-.ht-slide.on .mv-hand { animation: mv-hand 4s ease-in-out infinite; }
-@keyframes mv-hand { 0%, 11% { opacity: 0; transform: translate(10px, 0); } 14% { opacity: 1; transform: translate(10px, 0); } 22% { opacity: 1; transform: translate(-70px, 0); } 27% { opacity: 0; transform: translate(-70px, 0); }
-  60% { opacity: 0; transform: translate(-20px, 0); } 63% { opacity: 1; transform: translate(-20px, 0); } 71% { opacity: 1; transform: translate(60px, 0); } 76% { opacity: 0; transform: translate(60px, 0); }
-  84% { opacity: 0; transform: translate(-10px, 0); } 86% { opacity: 1; transform: translate(-10px, 0); } 92% { opacity: 1; transform: translate(-10px, -60px); } 96%, 100% { opacity: 0; transform: translate(-10px, -60px); } }
+@keyframes mv-sprite { from { background-position: 0 0; } to { background-position: 100% 0; } }   /* 24 exact frame positions (steps(24, jump-none)) */
+.ht-slide.on .mv-boy { animation: mv-sprite .5s steps(24, jump-none) infinite; }   /* runs straight up the middle lane: the card is about the finger */
+/* the finger's four beats over one 6 s card (HT_DUR): swipe left, swipe right, tap a side, swipe up */
+.mv-arrow { position: absolute; z-index: 3; font: 400 52px/1 "Lilita One", sans-serif; color: var(--diva-logo-red); -webkit-text-stroke: 6px #fff; paint-order: stroke fill; opacity: .28; }
+.mv-arrow.l { left: 8%; top: 27%; } .mv-arrow.r { right: 8%; top: 27%; } .mv-arrow.u { left: 50%; top: 22%; transform: translateX(-50%) rotate(90deg); }
+.ht-slide.on .mv-arrow.l { animation: mv-pop-l 6s infinite; } .ht-slide.on .mv-arrow.r { animation: mv-pop-r 6s infinite; } .ht-slide.on .mv-arrow.u { animation: mv-pop-u 6s infinite; }
+@keyframes mv-pop-l { 0%, 8%, 24%, 52%, 61%, 100% { opacity: .28; scale: 1; } 13%, 19%, 55%, 58% { opacity: 1; scale: 1.35; } }
+@keyframes mv-pop-r { 0%, 33%, 49%, 64%, 73%, 100% { opacity: .28; scale: 1; } 38%, 44%, 67%, 70% { opacity: 1; scale: 1.35; } }
+@keyframes mv-pop-u { 0%, 84%, 99%, 100% { opacity: .28; scale: 1; } 88%, 95% { opacity: 1; scale: 1.35; } }
+/* tap zones: the left / right half of the screen lights up under the tap */
+.mv-zone { position: absolute; z-index: 1; top: 0; bottom: 0; width: 50%; background: rgba(255,255,255,.38); opacity: 0; }
+.mv-zone.l { left: 0; border-right: 2px dashed rgba(255,255,255,.9); } .mv-zone.r { right: 0; border-left: 2px dashed rgba(255,255,255,.9); }
+.ht-slide.on .mv-zone.l { animation: mv-zone-l 6s infinite; } .ht-slide.on .mv-zone.r { animation: mv-zone-r 6s infinite; }
+@keyframes mv-zone-l { 0%, 51%, 62%, 100% { opacity: 0; } 54%, 59% { opacity: 1; } }
+@keyframes mv-zone-r { 0%, 63%, 74%, 100% { opacity: 0; } 66%, 71% { opacity: 1; } }
+.mv-ripple { position: absolute; z-index: 4; top: 66%; width: 46px; aspect-ratio: 1; margin: -23px 0 0 -23px; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 0 0 3px rgba(11,58,158,.35); opacity: 0; }
+.mv-ripple.l { left: 20%; } .mv-ripple.r { left: 80%; }
+.ht-slide.on .mv-ripple.l { animation: mv-rip-l 6s infinite; } .ht-slide.on .mv-ripple.r { animation: mv-rip-r 6s infinite; }
+@keyframes mv-rip-l { 0%, 54% { opacity: 0; scale: .3; } 55% { opacity: 1; scale: .4; } 61%, 100% { opacity: 0; scale: 1.8; } }
+@keyframes mv-rip-r { 0%, 66% { opacity: 0; scale: .3; } 67% { opacity: 1; scale: .4; } 73%, 100% { opacity: 0; scale: 1.8; } }
+/* the finger (tip at the top-left of the glyph box) and the white streak it leaves on a swipe */
+.mv-hand { position: absolute; z-index: 5; left: 0; top: 0; font-size: 46px; line-height: 1; margin: -6px 0 0 -14px; opacity: 0; filter: drop-shadow(0 3px 3px rgba(0,0,0,.35)); }
+.ht-slide.on .mv-hand { animation: mv-hand 6s ease-in-out infinite; }
+@keyframes mv-hand {
+  0%, 2% { opacity: 0; left: 70%; top: 34%; scale: 1; } 5% { opacity: 1; left: 70%; top: 34%; } 15% { opacity: 1; left: 30%; top: 34%; } 20%, 26% { opacity: 0; left: 30%; top: 34%; }
+  27% { opacity: 0; left: 30%; top: 34%; } 30% { opacity: 1; left: 30%; top: 34%; } 40% { opacity: 1; left: 70%; top: 34%; } 45%, 50% { opacity: 0; left: 70%; top: 34%; }
+  51% { opacity: 1; left: 20%; top: 66%; scale: 1; } 54% { scale: 1; } 55% { scale: .8; } 57% { opacity: 1; scale: 1; left: 20%; top: 66%; } 59% { opacity: 0; left: 20%; top: 66%; }
+  60% { opacity: 0; left: 80%; top: 66%; } 62% { opacity: 1; left: 80%; top: 66%; scale: 1; } 66% { scale: 1; } 67% { scale: .8; } 69% { scale: 1; } 73% { opacity: 1; left: 80%; top: 66%; } 76% { opacity: 0; left: 80%; top: 66%; }
+  78% { opacity: 0; left: 82%; top: 86%; } 81% { opacity: 1; left: 82%; top: 86%; } 91% { opacity: 1; left: 82%; top: 52%; } 96%, 100% { opacity: 0; left: 82%; top: 52%; } }
+.mv-trail { position: absolute; z-index: 4; height: 10px; margin-top: -5px; border-radius: 6px; background: linear-gradient(90deg, rgba(255,255,255,0), #fff); opacity: 0; left: 0; top: 0; width: 0; }
+.ht-slide.on .mv-trail { animation: mv-trail 6s ease-in-out infinite; }
+@keyframes mv-trail {
+  0%, 5% { opacity: 0; left: 70%; top: 34%; width: 0; transform: rotate(180deg); transform-origin: 0 50%; } 6% { opacity: .9; } 15% { opacity: .9; left: 70%; width: 40%; } 20%, 26% { opacity: 0; left: 70%; width: 40%; transform: rotate(180deg); }
+  27%, 30% { opacity: 0; left: 30%; top: 34%; width: 0; transform: rotate(0deg); transform-origin: 0 50%; } 31% { opacity: .9; } 40% { opacity: .9; width: 40%; } 45%, 77% { opacity: 0; left: 30%; width: 40%; transform: rotate(0deg); }
+  78%, 81% { opacity: 0; left: 82%; top: 86%; width: 0; transform: rotate(-90deg); transform-origin: 0 50%; } 82% { opacity: .9; } 91% { opacity: .9; width: 34%; } 96%, 100% { opacity: 0; left: 82%; top: 86%; width: 34%; transform: rotate(-90deg); } }
+/* the label for the current beat */
+.mv-chips { position: absolute; z-index: 6; left: 0; right: 0; top: 5%; height: 34px; }
+.mv-chip { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; white-space: nowrap; max-width: 94%;
+  padding: 5px 14px; border-radius: 999px; background: #0b3a9e; color: #fff; font: 400 17px/1.15 "Lilita One", "Noto Sans Sinhala", "Noto Sans Tamil", sans-serif;
+  box-shadow: 0 0 0 2px #fff, 0 4px 10px rgba(11,58,158,.35); opacity: 0; }
+.mv-chip b { color: #ffd23f; font-size: 22px; line-height: 1; } .mv-chip b.up { display: inline-block; transform: rotate(90deg); }
+.mv-chip i { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+.mv-chips:lang(si) .mv-chip, .mv-chips:lang(ta) .mv-chip { font-size: 15px; }
+.ht-slide.on .mv-chip.c1 { animation: mv-chip1 6s infinite; } .ht-slide.on .mv-chip.c2 { animation: mv-chip2 6s infinite; }
+.ht-slide.on .mv-chip.c3 { animation: mv-chip3 6s infinite; } .ht-slide.on .mv-chip.c4 { animation: mv-chip4 6s infinite; }
+@keyframes mv-chip1 { 0%, 1% { opacity: 0; } 3%, 22% { opacity: 1; } 25%, 100% { opacity: 0; } }
+@keyframes mv-chip2 { 0%, 25% { opacity: 0; } 28%, 47% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes mv-chip3 { 0%, 50% { opacity: 0; } 52%, 73% { opacity: 1; } 76%, 100% { opacity: 0; } }
+@keyframes mv-chip4 { 0%, 76% { opacity: 0; } 78%, 98% { opacity: 1; } 100% { opacity: 0; } }
 /* 2: grab Diva packs: packs fly in, the stains wash away, the shirt sparkles */
 .fr-halo { position: absolute; left: 50%; top: 45%; width: 64%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%;
   background: conic-gradient(rgba(160,225,255,0), rgba(160,225,255,.95), rgba(160,225,255,0) 35%, rgba(255,255,255,.95) 60%, rgba(160,225,255,0) 80%); }
@@ -644,7 +679,7 @@ body:has(#hud:not(.hidden)) .sound-btn { top: calc(env(safe-area-inset-top, 0px)
 .ov-scene .ht-grass { left: 0; bottom: 0; width: 100%; height: 50%; object-fit: cover; object-position: 50% 0; }
 /* the runner (the game's run cycle) */
 .ov-runner { left: 50%; bottom: 4%; height: 64%; aspect-ratio: 240 / 360; overflow: hidden; transform: translateX(-50%); filter: drop-shadow(0 6px 4px rgba(0,0,0,.3)); }
-.ov-runner { background: 0 0 / 2400% 100% no-repeat; animation: mv-sprite .5s steps(23, jump-none) infinite; }
+.ov-runner { background: 0 0 / 2400% 100% no-repeat; animation: mv-sprite .5s steps(24, jump-none) infinite; }
 .ov-pack { width: 13%; filter: drop-shadow(0 5px 5px rgba(0,0,0,.25)); animation: ov-float 2.6s ease-in-out infinite; }
 .ov-pack.k1 { left: 9%; top: 16%; rotate: -14deg; } .ov-pack.k2 { right: 10%; top: 9%; rotate: 12deg; animation-delay: -.9s; } .ov-pack.k3 { right: 15%; top: 50%; rotate: -6deg; animation-delay: -1.7s; }
 @keyframes ov-float { 50% { translate: 0 -8px; } }

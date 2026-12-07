@@ -323,7 +323,7 @@ $('btn-retry').addEventListener('click', startRun);
 // Sinhala and Tamil: please have them checked by a native speaker before launch.
 const HOWTO = {
   en: { title: 'How to Play', next: 'Next', go: "Let's Run!", ok: 'Got it', skip: 'Skip', left: '2 Shirts Left!!',
-    tags: { mud: 'Dirtier', banana: 'Slower', smoke: 'Dusty', bus: 'Game over' },
+    tags: { mud: 'Dirtier', banana: 'Slower', smoke: 'Dusty', bus: 'Game over', swipe: 'Swipe', tap: 'Tap a side', jump: 'Swipe up to jump' },
     steps: [
       ['Swipe or tap to <em>move</em>', 'Swipe left or right, or tap the left or right side, to change lanes. Swipe up or tap the middle to jump.'],
       ['Grab <em>Diva</em> packs', '+10 points, and every pack washes your shirt cleaner. Flower bubble = +50!'],
@@ -331,7 +331,7 @@ const HOWTO = {
       ['3 shirts, <em>1 goal</em>', 'A fully dirty shirt drops. Lose all 3 and the run ends. Score is what matters!'],
     ] },
   si: { title: 'ක්‍රීඩා කරන ආකාරය', next: 'ඊළඟ', go: 'දුවමු!', ok: 'හරි', skip: 'මඟ හරින්න', left: 'ෂර්ට් 2ක් ඉතිරියි!!',
-    tags: { mud: 'අපිරිසිදුයි', banana: 'වේගය අඩුයි', smoke: 'දූවිලි', bus: 'ක්‍රීඩාව අවසන්' },
+    tags: { mud: 'අපිරිසිදුයි', banana: 'වේගය අඩුයි', smoke: 'දූවිලි', bus: 'ක්‍රීඩාව අවසන්', swipe: 'ස්වයිප් කරන්න', tap: 'පැත්තක් තට්ටු කරන්න', jump: 'ඉහළට ස්වයිප් කරන්න' },
     steps: [
       ['ස්වයිප් කර <em>චලනය</em> වන්න', 'මංතීරු මාරු කිරීමට වමට හෝ දකුණට ස්වයිප් කරන්න, නැතහොත් තිරයේ වම් හෝ දකුණු පැත්ත තට්ටු කරන්න. පැනීමට ඉහළට ස්වයිප් කරන්න හෝ මැද තට්ටු කරන්න.'],
       ['<em>Diva</em> පැකට් එකතු කරන්න', 'ලකුණු +10ක් සහ සෑම පැකට්ටුවකින්ම ෂර්ට් එක තවත් පිරිසිදු වේ. මල් බුබුල = +50!'],
@@ -339,7 +339,7 @@ const HOWTO = {
       ['ෂර්ට් 3ක්, <em>එක් ඉලක්කයක්</em>', 'සම්පූර්ණයෙන් අපිරිසිදු වූ ෂර්ට් එක අහිමි වේ. ෂර්ට් 3ම අහිමි වූ විට ධාවනය අවසන්. වැදගත් වන්නේ ලකුණුයි!'],
     ] },
   ta: { title: 'விளையாடும் முறை', next: 'அடுத்து', go: 'ஓடுவோம்!', ok: 'சரி', skip: 'தவிர்', left: '2 சட்டைகள் மீதம்!!',
-    tags: { mud: 'அழுக்கு', banana: 'மெதுவாக', smoke: 'தூசி', bus: 'ஆட்டம் முடிந்தது' },
+    tags: { mud: 'அழுக்கு', banana: 'மெதுவாக', smoke: 'தூசி', bus: 'ஆட்டம் முடிந்தது', swipe: 'ஸ்வைப் செய்யுங்கள்', tap: 'பக்கத்தில் தட்டுங்கள்', jump: 'மேலே ஸ்வைப்' },
     steps: [
       ['ஸ்வைப் செய்து <em>நகருங்கள்</em>', 'பாதையை மாற்ற இடது அல்லது வலது பக்கம் ஸ்வைப் செய்யுங்கள், அல்லது திரையின் இடது அல்லது வலது பக்கத்தைத் தட்டுங்கள். குதிக்க மேலே ஸ்வைப் செய்யுங்கள் அல்லது நடுவில் தட்டுங்கள்.'],
       ['<em>Diva</em> பொதிகளை சேகரியுங்கள்', '+10 புள்ளிகள், ஒவ்வொரு பொதியும் சட்டையை மேலும் சுத்தமாக்கும். பூ குமிழி = +50!'],
@@ -382,7 +382,9 @@ function htLayout() {
 function htGo(i) { htI = Math.max(0, Math.min(htSlides.length - 1, i)); htLayout(); }
 function renderHowto() {
   const t = htT();
-  $('ht-title').textContent = HOWTO.en.title;   // title and buttons stay in English; only the instructions change language $('btn-howto-skip').textContent = HOWTO.en.skip; $('ht-left').textContent = t.left; $('ht-left').lang = howtoLang;
+  $('ht-title').textContent = HOWTO.en.title;   // title and buttons stay in English; only the instructions change language
+  $('btn-howto-skip').textContent = HOWTO.en.skip; $('ht-left').textContent = t.left; $('ht-left').lang = howtoLang;
+  document.querySelector('#ht-deck .mv-chips').lang = howtoLang;
   for (const el of document.querySelectorAll('#ht-deck [data-k]')) el.textContent = t.tags[el.dataset.k];
   const lang = document.querySelector('#screen-howto .ht-lang'); lang.style.setProperty('--i', String(HT_LANGS.indexOf(howtoLang)));
   for (const b of lang.querySelectorAll('[data-lang]')) b.setAttribute('aria-selected', String(b.dataset.lang === howtoLang));
