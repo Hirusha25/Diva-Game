@@ -12,7 +12,8 @@ $csrf = $_SESSION['csrf'] ?? '';
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Diva Fresh Run · Admin</title>
-<link rel="icon" href="../assets/ui/flower-bubble.webp">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
 <link rel="stylesheet" href="admin.css">
 </head>
 <body class="<?= $signedIn ? '' : 'signed-out' ?>" data-signed-in="<?= $signedIn ? '1' : '0' ?>" data-csrf="<?= htmlspecialchars($csrf) ?>">
@@ -46,7 +47,7 @@ $csrf = $_SESSION['csrf'] ?? '';
       <div class="stat"><span class="label">Players</span><strong data-k="players">–</strong><small data-k="players_today"></small></div>
       <div class="stat"><span class="label">Runs</span><strong data-k="runs">–</strong><small data-k="runs_today"></small></div>
       <div class="stat"><span class="label">Top score</span><strong data-k="top_score">–</strong></div>
-      <div class="stat live"><span class="label">Live</span><strong id="clock">–</strong><small>refreshes every 5 s</small></div>
+      <div class="stat live"><span class="label">Live</span><strong id="clock">–</strong><small>Sri Lanka time · refreshes every 5 s</small></div>
     </section>
 
     <section id="live" class="card">

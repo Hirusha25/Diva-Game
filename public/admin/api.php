@@ -26,12 +26,13 @@ switch ($action) {
         json_out(['ok' => true, 'top' => $top, 'updated_at' => now()]);
 
     case 'stats':
-        $today = gmdate('Y-m-d');
+        // "Today" starts at midnight Sri Lanka time (UTC+5:30); rows are stored in UTC.
+        $today = gmdate('Y-m-d H:i:s', strtotime(gmdate('Y-m-d', time() + 19800) . ' 00:00:00 UTC') - 19800);
         json_out(['ok' => true, 'stats' => [
             'players' => (int) Db::row('SELECT COUNT(*) AS c FROM players')['c'],
             'runs' => (int) Db::row('SELECT COUNT(*) AS c FROM scores')['c'],
-            'runs_today' => (int) Db::row("SELECT COUNT(*) AS c FROM scores WHERE created_at >= ?", [$today . ' 00:00:00'])['c'],
-            'players_today' => (int) Db::row("SELECT COUNT(*) AS c FROM players WHERE created_at >= ?", [$today . ' 00:00:00'])['c'],
+            'runs_today' => (int) Db::row("SELECT COUNT(*) AS c FROM scores WHERE created_at >= ?", [$today])['c'],
+            'players_today' => (int) Db::row("SELECT COUNT(*) AS c FROM players WHERE created_at >= ?", [$today])['c'],
             'top_score' => (int) (Db::row('SELECT MAX(score) AS m FROM scores')['m'] ?? 0),
         ]]);
 
@@ -77,21 +78,22 @@ switch ($action) {
                LEFT JOIN (SELECT player_id, MAX(score) AS best, COUNT(*) AS runs, MAX(created_at) AS last_run FROM scores GROUP BY player_id) t ON t.player_id = p.id
               ORDER BY best DESC, t.last_run ASC, p.created_at ASC'
         );
-        $rows = [['Rank', 'Name', 'Phone', 'Gender', 'Marketing consent', 'Best score', 'Runs', 'Gift', 'Registered (UTC)', 'Last run (UTC)']];
+        $lk = fn($s) => $s ? gmdate('Y-m-d H:i:s', strtotime($s . ' UTC') + 19800) : '';
+        $rows = [['Rank', 'Name', 'Phone', 'Gender', 'Marketing consent', 'Best score', 'Runs', 'Gift', 'Registered (Sri Lanka time)', 'Last run (Sri Lanka time)']];
         $rank = 0;
         foreach ($players as $p) {
             $rank++;
             $hasRuns = (int) $p['runs'] > 0;
             $rows[] = [$hasRuns ? $rank : '', $p['name'], $p['phone'], ucfirst((string) ($p['gender'] ?? '')), (int) $p['consent_marketing'] === 1 ? 'Yes' : 'No', (int) $p['best'], (int) $p['runs'],
-                       $hasRuns ? (Settings::giftForRank($rank) ?? '') : '', $p['created_at'], $p['last_run'] ?? ''];
+                       $hasRuns ? (Settings::giftForRank($rank) ?? '') : '', $lk($p['created_at']), $lk($p['last_run'] ?? '')];
         }
-        $runs = [['Run ID', 'Name', 'Phone', 'Score', 'Distance (m)', 'Duration (s)', 'Played at (UTC)']];
+        $runs = [['Run ID', 'Name', 'Phone', 'Score', 'Distance (m)', 'Duration (s)', 'Played at (Sri Lanka time)']];
         foreach (Db::all('SELECT s.id, p.name, p.phone, s.score, s.distance_m, s.duration_s, s.created_at FROM scores s JOIN players p ON p.id = s.player_id ORDER BY s.id DESC LIMIT 50000') as $r) {
-            $runs[] = [(int) $r['id'], $r['name'], $r['phone'], (int) $r['score'], (float) $r['distance_m'], (float) $r['duration_s'], $r['created_at']];
+            $runs[] = [(int) $r['id'], $r['name'], $r['phone'], (int) $r['score'], (float) $r['distance_m'], (float) $r['duration_s'], $lk($r['created_at'])];
         }
         $gifts = [['Rank from', 'Rank to', 'Gift']];
         foreach (Settings::gifts() as $g) $gifts[] = [(int) $g['from'], (int) $g['to'], $g['gift']];
-        $file = 'diva-fresh-run-' . gmdate('Y-m-d-Hi') . '.xlsx';
+        $file = 'diva-fresh-run-' . gmdate('Y-m-d-Hi', time() + 19800) . '.xlsx';
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         header('Content-Disposition: attachment; filename="' . $file . '"');
         header('Cache-Control: no-store');

@@ -14,7 +14,9 @@
   }
 
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const fmt = (iso) => iso ? iso.replace('T', ' ').slice(0, 16) : '–';
+  // The server keeps every time in UTC; the dashboard shows Sri Lanka time (UTC+5:30, no daylight saving).
+  const lk = (s) => { const d = new Date(String(s || '').replace(' ', 'T') + 'Z'); return isNaN(d) ? '' : new Date(d.getTime() + 19800000).toISOString().replace('T', ' '); };
+  const fmt = (iso) => lk(iso).slice(0, 16) || '–';
 
   // ---------------- auth
   function showLogin() { clearInterval(pollTimer); $('#login').classList.remove('hidden'); $('#app').classList.add('hidden'); $('#nav').classList.add('hidden'); body.classList.add('signed-out'); }
@@ -41,7 +43,7 @@
       for (const [k, v] of Object.entries(stats)) {
         document.querySelectorAll(`[data-k="${k}"]`).forEach((el) => { el.textContent = el.tagName === 'SMALL' ? `+${v} today` : v; });
       }
-      $('#clock').textContent = updated_at.slice(11, 19) + ' UTC';
+      $('#clock').textContent = lk(updated_at).slice(11, 19);
       $('#pulse').classList.add('tick'); setTimeout(() => $('#pulse').classList.remove('tick'), 250);
     } catch (err) { console.warn(err); }
   }
