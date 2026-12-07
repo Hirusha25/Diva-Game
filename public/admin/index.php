@@ -12,11 +12,12 @@ $csrf = $_SESSION['csrf'] ?? '';
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Diva Fresh Run · Admin</title>
+<link rel="icon" href="../assets/ui/flower-bubble.webp">
 <link rel="stylesheet" href="admin.css">
 </head>
-<body data-signed-in="<?= $signedIn ? '1' : '0' ?>" data-csrf="<?= htmlspecialchars($csrf) ?>">
+<body class="<?= $signedIn ? '' : 'signed-out' ?>" data-signed-in="<?= $signedIn ? '1' : '0' ?>" data-csrf="<?= htmlspecialchars($csrf) ?>">
 <header class="top">
-  <div class="brand"><span class="dot"></span> Diva Fresh Run <small>admin</small></div>
+  <div class="brand"><img src="../assets/ui/logo.webp" alt="Diva Fresh Run" width="922" height="856"> <small>Admin</small></div>
   <nav id="nav" class="<?= $signedIn ? '' : 'hidden' ?>">
     <a href="#live" class="active">Live top 10</a>
     <a href="#gifts">Gifts</a>
@@ -28,13 +29,16 @@ $csrf = $_SESSION['csrf'] ?? '';
 
 <main>
   <section id="login" class="card narrow <?= $signedIn ? 'hidden' : '' ?>">
-    <h1>Sign in</h1>
+    <img class="login-logo" src="../assets/ui/logo.webp" alt="Diva Fresh Run" width="922" height="856">
+    <h1>Admin dashboard</h1>
+    <p class="muted">Sign in to see players, scores and gifts.</p>
     <form id="form-login">
       <label>Username <input name="username" autocomplete="username" required></label>
       <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
       <p class="error" id="login-error"></p>
       <button class="btn" type="submit">Sign in</button>
     </form>
+    <img class="hcb" src="../assets/ui/hcb.webp" alt="Hemas Consumer Brands" width="520" height="310">
   </section>
 
   <div id="app" class="<?= $signedIn ? '' : 'hidden' ?>">
@@ -82,6 +86,7 @@ $csrf = $_SESSION['csrf'] ?? '';
         <tbody></tbody>
       </table>
     </section>
+    <p class="foot"><img src="../assets/ui/hcb.webp" alt="Hemas Consumer Brands" width="520" height="310"></p>
   </div>
 </main>
 <script src="admin.js"></script>

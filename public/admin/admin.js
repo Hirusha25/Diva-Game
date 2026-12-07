@@ -17,8 +17,8 @@
   const fmt = (iso) => iso ? iso.replace('T', ' ').slice(0, 16) : '–';
 
   // ---------------- auth
-  function showLogin() { clearInterval(pollTimer); $('#login').classList.remove('hidden'); $('#app').classList.add('hidden'); $('#nav').classList.add('hidden'); }
-  function showApp() { $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); $('#nav').classList.remove('hidden'); boot(); }
+  function showLogin() { clearInterval(pollTimer); $('#login').classList.remove('hidden'); $('#app').classList.add('hidden'); $('#nav').classList.add('hidden'); body.classList.add('signed-out'); }
+  function showApp() { $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); $('#nav').classList.remove('hidden'); body.classList.remove('signed-out'); boot(); }
 
   $('#form-login').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -36,7 +36,7 @@
     try {
       const [{ top, updated_at }, { stats }] = await Promise.all([api('top'), api('stats')]);
       const tb = $('#top-table tbody');
-      tb.innerHTML = top.length ? top.map((t) => `<tr class="r${t.rank}"><td>${t.rank}</td><td>${esc(t.name)}</td><td>${esc(t.phone)}</td><td class="num">${t.score}</td><td class="num">${t.runs}</td><td>${fmt(t.last_run)}</td><td class="gift">${esc(t.gift || '')}</td></tr>`).join('')
+      tb.innerHTML = top.length ? top.map((t) => `<tr class="r${t.rank}"><td><span>${t.rank}</span></td><td>${esc(t.name)}</td><td>${esc(t.phone)}</td><td class="num">${t.score}</td><td class="num">${t.runs}</td><td>${fmt(t.last_run)}</td><td class="gift">${esc(t.gift || '')}</td></tr>`).join('')
         : '<tr><td colspan="7" class="muted">No runs yet.</td></tr>';
       for (const [k, v] of Object.entries(stats)) {
         document.querySelectorAll(`[data-k="${k}"]`).forEach((el) => { el.textContent = el.tagName === 'SMALL' ? `+${v} today` : v; });
@@ -82,7 +82,7 @@
   async function loadPlayers() {
     const q = $('#player-search').value.trim();
     const { players } = await api('players', { query: q ? `&q=${encodeURIComponent(q)}` : '' });
-    $('#player-table tbody').innerHTML = players.length ? players.map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.phone)}</td><td>${esc(p.gender ? p.gender[0].toUpperCase() + p.gender.slice(1) : '')}</td><td>${+p.consent_marketing === 1 ? 'Yes' : 'No'}</td><td class="num">${p.best ?? 0}</td><td class="num">${p.runs}</td><td>${fmt(p.created_at)}</td><td>${fmt(p.last_seen_at)}</td></tr>`).join('')
+    $('#player-table tbody').innerHTML = players.length ? players.map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.phone)}</td><td>${esc(p.gender ? p.gender[0].toUpperCase() + p.gender.slice(1) : '')}</td><td><span class="chip ${+p.consent_marketing === 1 ? 'yes' : 'no'}">${+p.consent_marketing === 1 ? 'Yes' : 'No'}</span></td><td class="num">${p.best ?? 0}</td><td class="num">${p.runs}</td><td>${fmt(p.created_at)}</td><td>${fmt(p.last_seen_at)}</td></tr>`).join('')
       : '<tr><td colspan="8" class="muted">No players found.</td></tr>';
     $('#player-count').textContent = `${players.length} shown`;
   }
