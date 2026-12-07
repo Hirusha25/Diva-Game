@@ -95,6 +95,7 @@ the forwarded URL on your phone.
    - `sms.driver` + gateway credentials (see below)
    - `admin.password_hash` – generate with
      `php -r "echo password_hash('your-password', PASSWORD_DEFAULT);"`
+   - `admin.users` (optional) - extra dashboard logins, `['name@example.com' => '<password_hash>']`
    - `app.allowed_origin` – your game's https origin
 4. Make `storage/` writable by PHP.
 5. Serve over HTTPS (OTP + admin cookies).

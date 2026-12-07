@@ -30,7 +30,14 @@ final class Auth
     // ---- admin (cookie session) ----
     public static function adminLogin(string $user, string $pass): bool
     {
-        $ok = hash_equals((string) cfg('admin.username'), $user) && password_verify($pass, (string) cfg('admin.password_hash'));
+        // The main login, plus any extra logins in admin.users: [username => password_hash].
+        $logins = [(string) cfg('admin.username') => (string) cfg('admin.password_hash')];
+        foreach ((array) cfg('admin.users', []) as $u => $h) $logins[(string) $u] = (string) $h;
+        $user = strtolower(trim($user));
+        $ok = false;
+        foreach ($logins as $u => $h) {
+            if ($u !== '' && $h !== '' && hash_equals(strtolower($u), $user) && password_verify($pass, $h)) $ok = true;
+        }
         if ($ok) { session_regenerate_id(true); $_SESSION['admin'] = $user; $_SESSION['admin_at'] = time(); }
         return $ok;
     }
