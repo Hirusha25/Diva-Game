@@ -81,6 +81,34 @@ resize();
   for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 }
 
+// ?diag=1 : a small read-out of the screen measurements, for sorting out layout reports from phones
+if (/[?&]diag=1/.test(location.search)) {
+  const box = document.createElement('pre');
+  box.style.cssText = 'position:fixed;z-index:99999;left:50%;top:38%;transform:translateX(-50%);margin:0;padding:8px 10px;max-width:88vw;white-space:pre-wrap;font:700 11px/1.35 monospace;color:#fff;background:rgba(0,0,0,.82);border-radius:8px;pointer-events:none';
+  document.body.append(box);
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+  document.body.append(probe);
+  const tick = () => {
+    const vv = window.visualViewport, de = document.documentElement, cs = getComputedStyle(probe), r = (n) => Math.round(n * 100) / 100;
+    const cover = document.getElementById('screen-cover')?.getBoundingClientRect(), stage = document.querySelector('.stage')?.getBoundingClientRect();
+    box.textContent = [
+      `inner ${window.innerWidth}x${window.innerHeight}  outer ${window.outerWidth}x${window.outerHeight}`,
+      `screen ${screen.width}x${screen.height}  dpr ${r(window.devicePixelRatio)}`,
+      vv ? `vv ${r(vv.width)}x${r(vv.height)} scale ${r(vv.scale)} off ${r(vv.offsetLeft)},${r(vv.offsetTop)} page ${r(vv.pageLeft)},${r(vv.pageTop)}` : 'vv none',
+      `doc client ${de.clientWidth}x${de.clientHeight} scroll ${de.scrollWidth}x${de.scrollHeight}`,
+      `body ${document.body.clientWidth}x${document.body.clientHeight} scroll ${document.body.scrollWidth}x${document.body.scrollHeight}`,
+      `100vw/vh ${r(probe.offsetWidth)}x${r(probe.offsetHeight)}  scrollXY ${r(window.scrollX)},${r(window.scrollY)}`,
+      `safe t${cs.paddingTop} r${cs.paddingRight} b${cs.paddingBottom} l${cs.paddingLeft}`,
+      cover ? `cover ${r(cover.left)},${r(cover.top)} ${r(cover.width)}x${r(cover.height)}` : 'cover -',
+      stage ? `stage ${r(stage.left)},${r(stage.top)} ${r(stage.width)}x${r(stage.height)}` : 'stage -',
+      `textsize ${getComputedStyle(de).webkitTextSizeAdjust || '-'}  root font ${getComputedStyle(de).fontSize}`,
+      navigator.userAgent.replace(/^Mozilla\/5\.0 /, ''),
+    ].join(String.fromCharCode(10));
+  };
+  tick(); setInterval(tick, 500);
+}
+
 // --------------------------------------------------------------------- state
 const state = {
   mode: 'loading',          // loading | register | otp | lobby | running | over
