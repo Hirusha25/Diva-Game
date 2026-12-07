@@ -130,10 +130,16 @@ export class Hud {
     this.$('final-best').textContent = '…';
     this.$('final-rank').textContent = '';
     this.$('board').textContent = ''; this.$('ov-confetti').textContent = '';
-    const el = this.$('final-score'), end = Math.floor(score), t0 = performance.now();
-    const tick = (t) => { const k = Math.min(1, (t - t0) / 900); el.textContent = Math.round(end * (1 - Math.pow(1 - k, 3))); if (k < 1 && !sc.classList.contains('hidden')) requestAnimationFrame(tick); };
-    el.textContent = '0'; this.show('over'); requestAnimationFrame(tick);
+    this._ovScore = Math.floor(score);
+    this.$('final-score').textContent = '0'; this.show('over');   // the card itself stays hidden (CSS, mood "pending") until result() knows the outcome
     void distance;
+  }
+
+  /** the score counts up on the result card */
+  _countUp() {
+    const sc = this.screens.over, el = this.$('final-score'), end = this._ovScore || 0, t0 = performance.now();
+    const tick = (t) => { const k = Math.min(1, (t - t0) / 900); el.textContent = Math.round(end * (1 - Math.pow(1 - k, 3))); if (k < 1 && !sc.classList.contains('hidden')) requestAnimationFrame(tick); };
+    el.textContent = '0'; requestAnimationFrame(tick);
   }
 
   /**
@@ -145,6 +151,7 @@ export class Hud {
     const zone = gifts.reduce((m, g) => Math.max(m, +g.to || 0), 0) || 10;
     const mood = gift ? 'winner' : newBest ? 'best' : 'thanks';
     sc.dataset.mood = mood;
+    this._countUp();
     this.$('final-best').textContent = best;
     const msg = this.$('ov-msg'), title = this.$('ov-title');
     const bold = (t) => { const b = document.createElement('b'); b.textContent = t; return b; };

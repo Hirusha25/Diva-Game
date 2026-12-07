@@ -49,7 +49,7 @@ $config = [
         'country_code'   => '94',   // Sri Lanka
         'allowed_origin' => getenv('DIVA_ALLOWED_ORIGIN') ?: '*',
         'score_per_metre' => 0.5,   // must match public/js/config.js
-        'max_speed'       => 32,
+        'max_speed'       => 46,    // m/s; must stay above SPEED.max in public/js/config.js (42), or longer runs are refused as "Score rejected"
     ],
     'admin' => [
         // Default login admin / diva2026 – CHANGE IN config/local.php

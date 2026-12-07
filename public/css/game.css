@@ -674,6 +674,13 @@ body:has(#hud:not(.hidden)) .sound-btn { top: calc(env(safe-area-inset-top, 0px)
 #screen-over::before { content: ""; position: absolute; left: 50%; top: 30%; width: 220vmax; height: 220vmax; margin: -110vmax 0 0 -110vmax; pointer-events: none;
   background: repeating-conic-gradient(from 0deg, rgba(255,255,255,.07) 0 9deg, transparent 9deg 18deg); animation: ht-rays 60s linear infinite; }
 #screen-over[data-mood="winner"]::before { background: repeating-conic-gradient(from 0deg, rgba(255,214,0,.13) 0 9deg, transparent 9deg 18deg); }
+/* while the run is being saved only a short line shows; the card appears once the outcome is known
+   (it used to show a placeholder picture, a strip of grass with a runner, that then jumped to the real one) */
+#screen-over .card { transition: opacity .25s ease; }
+#screen-over[data-mood="pending"] .card { opacity: 0; visibility: hidden; pointer-events: none; transition: none; }
+#screen-over[data-mood="pending"]::after { content: "Saving your run…"; position: absolute; left: 0; right: 0; top: 44%; text-align: center; color: #fff;
+  font: 400 24px/1 "Lilita One", sans-serif; text-shadow: 0 3px 0 rgba(13,58,143,.7), 0 6px 14px rgba(0,0,0,.35); animation: ov-saving 1.1s ease-in-out infinite; }
+@keyframes ov-saving { 50% { opacity: .55; } }
 #screen-over .card { width: min(400px, 100%); display: flex; flex-direction: column; padding: 44px 14px 12px; max-height: calc(100% - 46px); overflow: visible; }
 .ov-scene { position: relative; flex: none; height: clamp(150px, 29vh, 250px); overflow: hidden; border-radius: 24px; background: linear-gradient(#6cc0ff, #cfeeff 55%, #e6f6ff);
   box-shadow: inset 0 0 0 3px rgba(255,255,255,.9), 0 12px 24px rgba(13,58,143,.3); }
