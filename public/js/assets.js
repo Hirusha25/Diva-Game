@@ -26,9 +26,17 @@ export async function loadAssets(onProgress = () => {}) {
   // bytes and JSON on window.__DIVA_INLINE, because strict CSPs refuse fetch()
   // on data: URLs. Images still load fine from data: URIs via <img>.
   const inline = globalThis.__DIVA_INLINE || {};
-  if (inline.models) {
-    // GLTFLoader prefers ImageBitmapLoader (fetch + blob:) for embedded textures;
-    // strict hosted CSPs refuse that, so make it fall back to <img>-based TextureLoader.
+  // iPhone / iPad (every browser there is WebKit) and Safari: the page may only hold so much
+  // ImageBitmap texture data; past that a texture uploads as black, and the runner (six 2048px
+  // maps between the two models) showed as a black silhouette. Textures decoded through <img>
+  // are not under that cap, so the models load theirs that way there. `?imgtex=1` forces it for testing.
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+  const appleWebKit = /iP(hone|ad|od)/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || /^((?!chrome|android).)*safari/i.test(ua);
+  const imgTextures = !!inline.models || appleWebKit || /[?&]imgtex=1/.test(location.search);
+  const nativeBitmap = globalThis.createImageBitmap;
+  if (imgTextures) {
+    // GLTFLoader prefers ImageBitmapLoader (fetch + blob:) for embedded textures; it falls back
+    // to the <img>-based TextureLoader when createImageBitmap is missing (strict hosted CSPs need that too).
     globalThis.createImageBitmap = undefined;
   }
   const loadGltf = (url) => new Promise((resolve, reject) => {
@@ -48,6 +56,7 @@ export async function loadAssets(onProgress = () => {}) {
 
   // both runners: the player's gender (chosen at sign-up) picks one
   const [boyGltf, girlGltf] = await Promise.all([loadGltf('assets/models/runner.glb'), loadGltf('assets/models/runner-girl.glb')]);
+  if (imgTextures && !inline.models) globalThis.createImageBitmap = nativeBitmap;   // only the models needed it
   // Diva pack collectibles (scripts/build-packs.mjs) and the runner's clean-shirt map
   const packMeta = await loadJson('assets/textures/packs/packs.json');
   const packUrls = { 'pack-gardenia': 'assets/textures/packs/pack-gardenia.webp', 'pack-jasmine': 'assets/textures/packs/pack-jasmine.webp',
