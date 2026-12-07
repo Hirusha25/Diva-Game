@@ -35,6 +35,9 @@ $config = [
         ],
     ],
     'otp' => [
+        // false: no SMS code. register.php signs the player in straight away
+        // and the page skips the code screen. Set in config/local.php.
+        'enabled'         => true,
         'length'          => 4,
         'ttl_seconds'     => 300,
         'max_attempts'    => 5,

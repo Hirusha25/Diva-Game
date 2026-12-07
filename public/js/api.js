@@ -56,10 +56,13 @@ export const api = {
       store.set('diva.profile', JSON.stringify({ phone, ...details, at: new Date().toISOString() }));
       return { ok: true, resend_in: 0, otp_length: 4, offline: true };
     }
-    return call('register.php', {
+    const r = await call('register.php', {
       method: 'POST', auth: false,
       body: { name, phone, gender: details.gender, consent_game: !!details.consentGame, consent_marketing: !!details.consentMarketing },
     });
+    // OTP switched off on the server (config otp.enabled = false): already signed in, no code step
+    if (r.token) { store.set(TOKEN_KEY, r.token); store.set(NAME_KEY, r.player.name); }
+    return r;
   },
 
   async verify(phone, code) {

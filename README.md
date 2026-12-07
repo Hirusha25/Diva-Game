@@ -112,6 +112,9 @@ Apache: PHP files run as-is; `public/api/.htaccess` disables listings.
 | `http` | any HTTP gateway. Set `url`, `method`, and `params` – `{to}`, `{message}`, `{sender}` are substituted. Defaults are shaped for Notify.lk; Dialog/Mobitel aggregator APIs work the same way (change `url` and param names). |
 | `twilio` | `sid`, `token`, `from` |
 
+Set `'otp' => ['enabled' => false]` in `config/local.php` to switch the SMS code off:
+`register.php` then signs the player in directly and the page skips the code screen.
+
 Numbers are normalised to `947XXXXXXXX`. OTPs are 4 digits, valid 5 minutes,
 5 attempts, 45 s resend cooldown, max 6 per hour per phone.
 

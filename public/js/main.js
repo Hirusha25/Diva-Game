@@ -281,6 +281,7 @@ $('form-register').addEventListener('submit', async (e) => {
   try {
     const r = await api.register(name, phone, { gender: regChoice.gender, consentGame: true, consentMarketing: checked('consent-marketing') });
     if (r.offline) { me = { name, gender: regChoice.gender, best: 0 }; return beginRun(); }
+    if (r.token) { me = { gender: regChoice.gender, ...r.player }; return beginRun(); }   // server has OTP switched off
     showOtp(r.phone, r.resend_in);
   } catch (err) {
     hud.error('reg-error', err.message);

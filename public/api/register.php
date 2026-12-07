@@ -21,6 +21,15 @@ if ($player === null) {
 } else {
     Db::exec('UPDATE players SET name = ?, gender = ?, consent_game_at = ?, consent_marketing = ?, consent_marketing_at = ? WHERE id = ?', [...$fields, $player['id']]);
 }
+if (!cfg('otp.enabled', true)) {
+    // OTP switched off: the sign-up itself signs the player in (same answer shape as verify.php).
+    $player = Db::row('SELECT * FROM players WHERE phone = ?', [$phone]);
+    Db::exec('UPDATE players SET last_seen_at = ? WHERE id = ?', [now(), $player['id']]);
+    $token = Auth::issueToken((int) $player['id']);
+    $best = (int) (Db::row('SELECT MAX(score) AS b FROM scores WHERE player_id = ?', [$player['id']])['b'] ?? 0);
+    json_out(['ok' => true, 'phone' => $phone, 'otp' => false, 'token' => $token,
+        'player' => ['name' => $player['name'], 'phone' => Phone::mask($phone), 'gender' => $player['gender'] ?? null, 'best' => $best]]);
+}
 $r = Otp::issue($phone);
 if (!$r['ok']) json_fail($r['error'], 429, ['resend_in' => $r['resend_in'] ?? null]);
 json_out(['ok' => true, 'phone' => $phone, 'resend_in' => $r['resend_in'], 'otp_length' => (int) cfg('otp.length')]);
